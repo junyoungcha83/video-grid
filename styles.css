@@ -85,6 +85,12 @@ body.bar-hidden .topbar { display: none; }
 .ic { background: rgba(20,28,38,.85); border: 1px solid #2b3644; color: #e5e7eb; border-radius: 6px;
   min-width: 26px; height: 24px; padding: 0 4px; font-size: 12px; font-weight: 700; cursor: pointer; line-height: 1; }
 .ic:hover { background: #243040; }
+.nudgerow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 8px; margin-top: 3px; }   /* 칸이 좁으면 A·B 가 두 줄로 */
+.ng { display: flex; align-items: center; gap: 3px; }
+.nudgerow .ic { min-width: 44px; height: 28px; font-size: 12px; }   /* 손가락으로 누르기 쉽게 */
+.ab-lbl { font-size: 11px; color: #bae6fd; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ab-lbl.b { color: #38bdf8; }
+.ab-lbl b { color: #e5e7eb; }
 .ic.set { border-color: var(--accent); color: var(--accent); }      /* A/B 지정됨 */
 .ic.on { background: var(--accent); color: #03212e; border-color: var(--accent); }  /* 구간반복 ON */
 .ab-badge { position: absolute; left: 6px; top: 6px; z-index: 2; display: none;
@@ -156,4 +162,5 @@ body.locked #grid { visibility: hidden; }
   .hint { width: 100%; order: 9; }
   .tilebar { opacity: 1; }            /* 터치엔 호버 없음 → 항상 노출 */
   .ic { width: 30px; height: 28px; font-size: 14px; }
+  .nudgerow .ic { width: auto; min-width: 36px; height: 30px; font-size: 11px; padding: 0 3px; }
 }

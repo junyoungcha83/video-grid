@@ -293,6 +293,14 @@ function makeTile(item, idx) {
       </div>
       <span class="t-dur">0:00</span>
     </div>
+    <div class="nudgerow">
+      <span class="ng"><span class="ab-lbl a">A <b class="ab-ta">0:00</b></span>
+        <button class="ic nudge" data-k="a" data-d="-1" title="구간 시작을 1초 앞으로">◀1초</button>
+        <button class="ic nudge" data-k="a" data-d="1" title="구간 시작을 1초 뒤로">1초▶</button></span>
+      <span class="ng"><span class="ab-lbl b">B <b class="ab-tb">0:00</b></span>
+        <button class="ic nudge" data-k="b" data-d="-1" title="구간 끝을 1초 앞으로">◀1초</button>
+        <button class="ic nudge" data-k="b" data-d="1" title="구간 끝을 1초 뒤로">1초▶</button></span>
+    </div>
     <div class="btnrow">
       <span class="nm" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
       <span class="grow"></span>
@@ -318,6 +326,7 @@ function makeTile(item, idx) {
     seek.classList.toggle('looping', active);
     bar.querySelector('.ab-t').classList.toggle('on', active);
     elDur.textContent = fmtTime(d);
+    bar.querySelector('.ab-ta').textContent = fmtTime(A); bar.querySelector('.ab-tb').textContent = fmtTime(B);
   }
   function playhead() { const d = dur(); if (!d) return;
     elPlayed.style.width = Math.min(100, v.currentTime / d * 100) + '%'; elCur.textContent = fmtTime(v.currentTime); }
@@ -346,6 +355,14 @@ function makeTile(item, idx) {
   elA.addEventListener('pointerdown', dragHandler('a'));
   elB.addEventListener('pointerdown', dragHandler('b'));
 
+  // 구간 손잡이가 작아 손가락으로 맞추기 어려우므로 1초씩 옮기는 버튼 — 옮긴 지점으로 화면도 이동해 바로 확인
+  bar.querySelectorAll('.nudge').forEach((btn) => btn.onclick = () => {
+    const d = dur(); if (!d) return;
+    const o = getOpt(item.key), { A, B } = ab(), step = +btn.dataset.d;
+    if (btn.dataset.k === 'a') { o.loopA = Math.max(0, Math.min(A + step, B - 0.2)); o.loopOn = true; setOpt(item.key, o); try { v.currentTime = o.loopA; } catch {} }
+    else { o.loopB = Math.min(d, Math.max(B + step, A + 0.2)); o.loopOn = true; setOpt(item.key, o); try { v.currentTime = Math.max(o.loopA || 0, o.loopB - 1); } catch {} }
+    layoutSeek(); playhead();
+  });
   bar.addEventListener('click', (e) => e.stopPropagation());   // 바 조작은 타일 solo로 안 번지게
   bar.querySelector('.ab-t').onclick = () => { const o = getOpt(item.key); o.loopOn = !o.loopOn; setOpt(item.key, o); layoutSeek(); if (o.loopOn) { try { v.currentTime = ab().A; } catch {} } };
   bar.querySelector('.ab-clr').onclick = () => { const o = getOpt(item.key); delete o.loopA; delete o.loopB; o.loopOn = false; setOpt(item.key, o); layoutSeek(); };

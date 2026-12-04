@@ -268,6 +268,23 @@ function makeTile(item, idx) {
   v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'metadata';
   const opt = getOpt(item.key);
   if (typeof opt.vol === 'number') v.volume = opt.vol;
+  // 화면이 안 나올 때 이유를 칸에 표시 — 못 읽는 코덱(HEVC 등)·깨진 파일·동시 재생 개수 초과
+  const vmsg = document.createElement('div'); vmsg.className = 'vmsg'; vmsg.hidden = true;
+  const say = (t) => { vmsg.textContent = t; vmsg.hidden = !t; };
+  v.addEventListener('error', () => {
+    const c = v.error && v.error.code;
+    say(c === 4 ? '⚠️ 이 브라우저가 못 여는 형식이에요 (영상 코덱 미지원 — HEVC/H.265 등일 수 있어요)'
+      : c === 3 ? '⚠️ 영상을 해독하다 오류가 났어요 (파일이 깨졌거나 코덱 문제)'
+      : '⚠️ 영상을 불러오지 못했어요');
+  });
+  v.addEventListener('loadeddata', () => {
+    if (!v.videoWidth) say('⚠️ 소리만 있고 화면이 없어요 — 이 브라우저가 영상 코덱(HEVC/H.265 등)을 못 읽는 것 같아요');
+    else say('');
+  });
+  setTimeout(() => {                                             // 10초가 지나도 첫 화면이 없으면
+    if (v.isConnected && !v.error && v.readyState < 2 && v.src)
+      say('⏳ 화면을 아직 못 불러왔어요 — 동시에 재생하는 영상이 많으면 기기가 다 못 돌릴 수 있어요(칸 수를 줄여 보세요)');
+  }, 10000);
   item.getFile().then(f => {
     v.src = URL.createObjectURL(f);
     v.addEventListener('loadedmetadata', () => {
@@ -382,6 +399,7 @@ function makeTile(item, idx) {
   });
 
   tile.appendChild(v);
+  tile.appendChild(vmsg);
   tile.appendChild(bar);
   layoutSeek();
   attachZoom(tile, v, item);                                    // 두 손가락으로 이 칸만 확대·이동
@@ -704,6 +722,16 @@ document.getElementById('btnPlayAll').onclick = () => grid.querySelectorAll('vid
 document.getElementById('btnPauseAll').onclick = () => grid.querySelectorAll('video').forEach(v => v.pause());
 document.getElementById('btnPickList').onclick = () => { selectedCell = cells.findIndex(c => !c); if (selectedCell < 0) selectedCell = 0; openList(); };
 document.getElementById('btnHideBar').onclick = () => document.body.classList.toggle('bar-hidden');
+document.getElementById('btnShowBar').onclick = () => document.body.classList.remove('bar-hidden');   // 위쪽 바를 숨겼을 때 되살리기(폰엔 H 키가 없어서)
+// 각 칸의 소리·구간반복·재생구간 표시(하단 바)를 한꺼번에 숨기기 — 영상만 보고 싶을 때
+const CTL_KEY = 'vg-ctl-hidden';
+function setCtlHidden(on) {
+  document.body.classList.toggle('ctl-hidden', on);
+  const b = document.getElementById('btnHideCtl'); b.textContent = on ? '🎛️ 조작 보이기' : '🙈 조작 숨기기'; b.classList.toggle('on', on);
+  try { localStorage.setItem(CTL_KEY, on ? '1' : ''); } catch {}
+}
+document.getElementById('btnHideCtl').onclick = () => setCtlHidden(!document.body.classList.contains('ctl-hidden'));
+try { setCtlHidden(localStorage.getItem(CTL_KEY) === '1'); } catch { setCtlHidden(false); }
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = closeOverlays);
 [listOv, document.getElementById('optOverlay')].forEach(ov => ov.addEventListener('click', e => { if (e.target === ov) closeOverlays(); }));
 function closeOverlays() { listOv.classList.add('hidden'); document.getElementById('optOverlay').classList.add('hidden'); }

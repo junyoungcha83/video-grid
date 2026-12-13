@@ -41,6 +41,8 @@
   .editrow .chip button{background:none;border:0;color:#fecaca;cursor:pointer;padding:0}
   .vg-prog{position:absolute;inset:0;background:rgba(0,0,0,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;z-index:50;font-weight:700;text-align:center;padding:10px}
   .vg-prog .bar{width:70%;height:8px;background:#334155;border-radius:4px;overflow:hidden}
+  .vg-prog .vg-cancel{margin-top:6px;font-size:14px;padding:8px 18px}
+  .editrow .e-play{min-width:72px;font-size:13px}
   .vg-prog .bar i{display:block;height:100%;background:#22c55e;width:0}
   #grid{position:relative}
   /* 편집 1+4 배열(styles.css 가 옛것이어도 깨지지 않게 여기에도 둔다): 큰 화면 = 가로 80% × 세로 전체, 대기 1~4 = 오른쪽 세로 한 줄 */
@@ -202,22 +204,28 @@
       const it = addPath(j.out); currentSource = 'path';
       cells = pad5([it]); saveSession(); render();
       setHint(`🔗 ${w.length}개를 합쳐 ${j.out.name} 을(를) 만들었어요(${j.result.frames}프레임) — 원래 영상들은 그대로`);
-    } catch (e) { await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원래 영상들은 그대로 있어요.', '확인'); }
+    } catch (e) { if (e.cancelled) setHint('✋ 취소했어요 — 원래 영상들은 그대로예요'); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원래 영상들은 그대로 있어요.', '확인'); }
   };
 
   // 진행 표시 + 작업 기다리기(host 위에 덮개)
   async function runJobOn(host, kind, body, label) {
     const pg = document.createElement('div'); pg.className = 'vg-prog';
-    pg.innerHTML = `<div>${label}</div><div class="bar"><i></i></div><div class="pm">시작…</div>`;
+    pg.innerHTML = `<div>${label}</div><div class="bar"><i></i></div><div class="pm">시작…</div><button class="vg-btn red vg-cancel" hidden>✋ 취소</button>`;
     host.appendChild(pg); host.querySelectorAll('video').forEach((x) => x.pause());
     try {
       const { id } = await api('/api/' + kind, body);
+      const cb = pg.querySelector('.vg-cancel'); cb.hidden = false;
+      cb.onclick = async (e) => {
+        e.stopPropagation(); cb.disabled = true; cb.textContent = '취소하는 중…';
+        try { await api('/api/cancel', { id }); } catch (err) { cb.disabled = false; cb.textContent = '✋ 취소'; pg.querySelector('.pm').textContent = err.message; }
+      };
       for (;;) {
         await new Promise((r) => setTimeout(r, 700));
         const j = await api('/api/job?id=' + id);
         pg.querySelector('i').style.width = Math.round((j.progress || 0) * 100) + '%';
         pg.querySelector('.pm').textContent = j.msg + (j.state === 'running' ? ` · ${Math.round((j.progress || 0) * 100)}%` : '');
         if (j.state === 'error') throw new Error(j.msg);
+        if (j.state === 'cancelled') { const er = new Error(j.msg); er.cancelled = true; throw er; }
         if (j.state === 'done') return j;
       }
     } finally { pg.remove(); }
@@ -262,7 +270,8 @@
   // ── 칸마다 ✂️ 줄 ──
   window.vgDecorate = ({ tile, bar, v, item, idx, layoutSeek, playhead, ab }) => {
     const row = document.createElement('div'); row.className = 'editrow';
-    row.innerHTML = `<span class="fx">A <button class="ic fn" data-k="a" data-d="-1" title="지울 첫 프레임을 한 프레임 앞으로">◀1프레임</button><button class="ic fn" data-k="a" data-d="1" title="한 프레임 뒤로">1프레임▶</button></span>
+    row.innerHTML = `<button class="ic e-play" title="재생 / 멈춤 (스페이스바는 전체)">⏸ 멈춤</button>
+      <span class="fx">A <button class="ic fn" data-k="a" data-d="-1" title="지울 첫 프레임을 한 프레임 앞으로">◀1프레임</button><button class="ic fn" data-k="a" data-d="1" title="한 프레임 뒤로">1프레임▶</button></span>
       <span class="fx">B <button class="ic fn" data-k="b" data-d="-1" title="남길 첫 프레임을 한 프레임 앞으로">◀1프레임</button><button class="ic fn" data-k="b" data-d="1" title="한 프레임 뒤로">1프레임▶</button></span>
       <span class="fl">불러오는 중…</span><span class="grow"></span>
       <button class="ic e-add" title="지금 A~B 를 지울 구간 목록에 담기">✂️ 담기</button>
@@ -306,6 +315,10 @@
       else { const i = Math.max(fa + 1, Math.min(fb + step, rt.length)); o.loopB = i < rt.length ? rt[i] : v.duration; setOpt(item.key, o); v.currentTime = (i < rt.length ? rt[i] : rt[rt.length - 1]) + 0.001; }
       o.loopOn = false; setOpt(item.key, o); layoutSeek(); playhead(); show();
     });
+    const pb = row.querySelector('.e-play');
+    const syncPlay = () => { pb.textContent = v.paused ? '▶ 재생' : '⏸ 멈춤'; pb.classList.toggle('on', v.paused); };
+    pb.onclick = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
+    v.addEventListener('play', syncPlay); v.addEventListener('pause', syncPlay); syncPlay();
     row.querySelector('.e-park').onclick = () => {
       if (layout !== 'edit') { setHint('배열을 「편집 1+4」로 바꾸면 대기 칸을 쓸 수 있어요'); return; }
       const i = cells.slice(1, 5).findIndex((c) => !c);
@@ -337,7 +350,7 @@
         '지우고 바꿔 끼우기', true);
       if (!ok) return;
       try { const j = await runJob('cut', { path: item.path, ranges }, `✂️ ${escapeHtml(item.name)} 편집 중`); setHint(`✂️ ${j.result.removedSec.toFixed(3)}초를 지웠어요 — 원본은 휴지통에`); refresh(j); }
-      catch (e) { await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
+      catch (e) { if (e.cancelled) setHint('✋ ' + e.message); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
     };
 
     row.querySelector('.e-join').onclick = async () => {
@@ -361,7 +374,7 @@
             cells = pad5([w, ...cells.filter((c) => c && c !== w && c !== item)]);   // 합친 영상이 큰 화면으로, 붙인 영상은 칸에서 뺌
             setHint(`➕ ${w.name} ${at === 0 ? '앞' : '뒤'}에 ${item.name} 을(를) 붙였어요 — 합친 영상이 큰 화면에(원본은 휴지통)`);
             refresh(j, w);
-          } catch (e) { await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
+          } catch (e) { if (e.cancelled) setHint('✋ ' + e.message); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
           return;
         }
       }
@@ -379,7 +392,7 @@
       try {
         const j = await runJob('join', { path: item.path, other: other.path, at: pos === 'end' ? -1 : here }, `➕ ${escapeHtml(item.name)} 에 붙이는 중`);
         setHint(`➕ ${other.name} 을(를) 붙였어요${j.result.refit ? ' (해상도·프레임 수를 맞춰 다시 압축)' : ''} — 원본은 휴지통에`); refresh(j);
-      } catch (e) { await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
+      } catch (e) { if (e.cancelled) setHint('✋ ' + e.message); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
     };
   };
 })();

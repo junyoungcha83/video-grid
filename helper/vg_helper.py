@@ -12,13 +12,14 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vg_edit as E
 
-PORT = 8003
+PORT = int(os.environ.get('VG_PORT', 8003))           # 시험은 다른 포트로(쓰고 있는 도우미를 건드리지 않게)
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOME = os.path.expanduser('~')
 ROOTS = ['/Volumes', HOME]                         # 이 아래만 열람·편집 허용
 VIDEO_RE = re.compile(r'\.(mp4|m4v|mov)$', re.I)    # 편집 가능한 형식(재생은 브라우저가 되는 것만)
 ORIGINS = {f'http://127.0.0.1:{PORT}', f'http://localhost:{PORT}'}
 JOBS = {}
+CTL = {}                                            # 작업별 취소 신호·ffmpeg 프로세스(화면에 안 보냄)
 LOCK = threading.Lock()                             # 한 번에 한 작업만(같은 파일을 동시에 고치지 않도록)
 
 def allowed(p):
@@ -77,6 +78,17 @@ class H(SimpleHTTPRequestHandler):
         try: body = json.loads(self.rfile.read(n) or b'{}')
         except Exception: return self._json({'error': 'bad_json'}, 400)
         if not isinstance(body, dict): return self._json({'error': 'bad_json'}, 400)
+        if u.path == '/api/cancel':
+            jid = str(body.get('id', '')); c = CTL.get(jid); j = JOBS.get(jid)
+            if not c or not j: return self._json({'error': 'no_job'}, 404)
+            if c.get('replacing'): return self._json({'error': '이미 바꿔 끼우는 중이라 취소할 수 없어요(곧 끝나요)'}, 409)
+            c['cancel'] = True
+            pr = c.get('proc')
+            if pr and pr.poll() is None:
+                try: pr.terminate()
+                except Exception: pass
+            j['msg'] = '취소하는 중…'
+            return self._json({'ok': True})
         if u.path == '/api/concat':
             ps = body.get('paths') or []
             if not isinstance(ps, list) or not (2 <= len(ps) <= 8): return self._json({'error': '합칠 영상은 2~8개'}, 400)
@@ -84,7 +96,7 @@ class H(SimpleHTTPRequestHandler):
                 if not isinstance(x, str) or not allowed(x) or not os.path.isfile(x): return self._json({'error': '파일이 없어요: ' + str(x)}, 404)
                 if not VIDEO_RE.search(x): return self._json({'error': 'MP4·MOV 만 합칠 수 있어요'}, 400)
             jid = uuid.uuid4().hex[:10]
-            JOBS[jid] = {'id': jid, 'state': 'queued', 'progress': 0, 'msg': '기다리는 중'}
+            JOBS[jid] = {'id': jid, 'state': 'queued', 'progress': 0, 'msg': '기다리는 중'}; CTL[jid] = {}
             threading.Thread(target=self._run_concat, args=(jid, ps), daemon=True).start()
             return self._json({'id': jid})
         if u.path in ('/api/cut', '/api/join'):
@@ -95,20 +107,24 @@ class H(SimpleHTTPRequestHandler):
                 o = body.get('other', '')
                 if not allowed(o) or not os.path.isfile(o): return self._json({'error': '덧붙일 파일이 없어요'}, 404)
             jid = uuid.uuid4().hex[:10]
-            JOBS[jid] = {'id': jid, 'state': 'queued', 'progress': 0, 'msg': '기다리는 중'}
+            JOBS[jid] = {'id': jid, 'state': 'queued', 'progress': 0, 'msg': '기다리는 중'}; CTL[jid] = {}
             threading.Thread(target=self._run, args=(jid, u.path, body), daemon=True).start()
             return self._json({'id': jid})
         return self._json({'error': 'not_found'}, 404)
 
     @staticmethod
     def _run(jid, kind, body):
-        j = JOBS[jid]; p = body['path']; tmp = E.tmp_for(p)
+        j = JOBS[jid]; c = CTL[jid]; p = body['path']; tmp = E.tmp_for(p)
         def prog(x): j['progress'] = round(x, 3)
+        prog.ctl = c
         with LOCK:
             try:
+                if c.get('cancel'): raise E.Cancelled('취소했어요')
                 j.update(state='running', msg='처리 중 (맥 하드웨어 인코더)')
                 if kind == '/api/cut': r = E.cut(p, body.get('ranges') or [], tmp, prog)
                 else: r = E.join(p, body['other'], int(body.get('at', -1)) if int(body.get('at', -1)) >= 0 else len(E.frames(p)), tmp, prog)
+                if c.get('cancel'): raise E.Cancelled('취소했어요')
+                c['replacing'] = True                    # 여기부터는 취소 불가(원본 교체 중)
                 j.update(msg='검사 통과 — 원본을 휴지통으로 보내고 바꿔 끼우는 중', progress=0.995)
                 E.replace_with(p, tmp)
                 j.update(state='done', progress=1, msg='완료', result=r, size=os.path.getsize(p), mtime=os.path.getmtime(p))
@@ -116,16 +132,21 @@ class H(SimpleHTTPRequestHandler):
                 try:
                     if os.path.exists(tmp): os.remove(tmp)
                 except Exception: pass
-                j.update(state='error', msg=str(e)); traceback.print_exc()
+                if isinstance(e, E.Cancelled): j.update(state='cancelled', msg='취소했어요 — 원본은 그대로예요')
+                else: j.update(state='error', msg=str(e)); traceback.print_exc()
 
     @staticmethod
     def _run_concat(jid, ps):
-        j = JOBS[jid]; out = E.merged_name(ps[0]); tmp = E.tmp_for(out)
+        j = JOBS[jid]; c = CTL[jid]; out = E.merged_name(ps[0]); tmp = E.tmp_for(out)
         def prog(x): j['progress'] = round(x, 3)
+        prog.ctl = c
         with LOCK:
             try:
+                if c.get('cancel'): raise E.Cancelled('취소했어요')
                 j.update(state='running', msg=f'{len(ps)}개 합치는 중 (맥 하드웨어 인코더)')
                 r = E.concat(ps, tmp, prog)
+                if c.get('cancel'): raise E.Cancelled('취소했어요')
+                c['replacing'] = True
                 os.replace(tmp, out)                     # 새 파일 — 원본들은 그대로
                 st = os.stat(out)
                 j.update(state='done', progress=1, msg='완료', result=r, out={'path': out, 'name': os.path.basename(out), 'size': st.st_size, 'mtime': int(st.st_mtime * 1000)})
@@ -133,7 +154,8 @@ class H(SimpleHTTPRequestHandler):
                 try:
                     if os.path.exists(tmp): os.remove(tmp)
                 except Exception: pass
-                j.update(state='error', msg=str(e)); traceback.print_exc()
+                if isinstance(e, E.Cancelled): j.update(state='cancelled', msg='취소했어요 — 원본은 그대로예요')
+                else: j.update(state='error', msg=str(e)); traceback.print_exc()
 
     def _ls(self, d):
         if not d:

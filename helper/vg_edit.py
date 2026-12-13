@@ -73,17 +73,26 @@ def _fps(v):
     n, d = (v.get('avg_frame_rate') or v.get('r_frame_rate') or '30/1').split('/')
     return float(n) / float(d or 1) if float(d or 1) else 30.0
 
+class Cancelled(Exception):
+    pass
+
 def encode(cmd_inputs, filt, p, out, total_sec, progress=None):
-    """ffmpeg 실행 + 진행률(0~1) 콜백."""
+    """ffmpeg 실행 + 진행률(0~1) 콜백. progress.ctl(dict)이 있으면 ctl['cancel'] 이 켜지는 즉시 ffmpeg 를 멈춘다."""
+    ctl = getattr(progress, 'ctl', None)
+    if ctl is not None and ctl.get('cancel'): raise Cancelled('취소했어요')
     cmd = [FF, '-hide_banner', '-y', *cmd_inputs, '-filter_complex', filt, '-map', '[v]']
     if p['a']: cmd += ['-map', '[a]']
     # 가변 프레임(폰 영상에 흔함)에서 프레임을 버리거나 복제하지 않도록 타임스탬프를 그대로 넘긴다
     cmd += ['-fps_mode', 'passthrough', *_venc(p), *_aenc(p), '-map_metadata', '0', '-movflags', '+faststart+use_metadata_tags', '-progress', 'pipe:1', '-nostats', out]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if ctl is not None: ctl['proc'] = proc
     for line in proc.stdout:
         m = re.match(r'out_time_us=(\d+)', line)
         if m and progress and total_sec: progress(min(0.99, int(m.group(1)) / 1e6 / total_sec))
     err = proc.stderr.read(); proc.wait()
+    if ctl is not None:
+        ctl.pop('proc', None)
+        if ctl.get('cancel'): raise Cancelled('취소했어요')
     if proc.returncode: raise RuntimeError('ffmpeg 실패: ' + err[-600:])
 
 def count_frames(path):

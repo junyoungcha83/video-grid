@@ -1,5 +1,5 @@
 // 앱 셸 오프라인 캐시. 캐시 이름 바꾸면 옛 캐시 자동 폐기.
-const CACHE = 'video-grid-v22';
+const CACHE = 'video-grid-v24';
 const ASSETS = ['./', './index.html', './app.js', './styles.css', './manifest.webmanifest', './icon.svg', './icon-maskable.svg'];
 
 self.addEventListener('install', (e) => {
@@ -21,6 +21,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.protocol === 'blob:') return;
+  if (url.pathname.startsWith('/api/') || url.pathname === '/media') return;   // 맥 편집 도우미(127.0.0.1:8003)의 API·동영상은 캐시하지 않음
   e.respondWith(
     fetch(req).then(res => { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {}); return res; })
       .catch(() => caches.match(req).then(r => r || caches.match('./index.html')))

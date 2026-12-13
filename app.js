@@ -285,8 +285,9 @@ function makeTile(item, idx) {
     if (v.isConnected && !v.error && v.readyState < 2 && v.src)
       say('⏳ 화면을 아직 못 불러왔어요 — 동시에 재생하는 영상이 많으면 기기가 다 못 돌릴 수 있어요(칸 수를 줄여 보세요)');
   }, 10000);
-  item.getFile().then(f => {
-    v.src = URL.createObjectURL(f);
+  // 맥 편집 도우미(127.0.0.1:8003)로 연 파일은 경로 주소(item.url)로 바로 재생 — 큰 파일을 메모리에 올리지 않는다
+  (item.url ? Promise.resolve(null) : item.getFile()).then(f => {
+    v.src = item.url || URL.createObjectURL(f);
     v.addEventListener('loadedmetadata', () => {
       const start = (opt.resume && typeof opt.pos === 'number') ? opt.pos
                   : (typeof opt.startSec === 'number') ? opt.startSec : 0;
@@ -343,7 +344,8 @@ function makeTile(item, idx) {
     seek.classList.toggle('looping', active);
     bar.querySelector('.ab-t').classList.toggle('on', active);
     elDur.textContent = fmtTime(d);
-    bar.querySelector('.ab-ta').textContent = fmtTime(A); bar.querySelector('.ab-tb').textContent = fmtTime(B);
+    const fab = window.vgFmtAB || fmtTime;
+    bar.querySelector('.ab-ta').textContent = fab(A, item, 'a'); bar.querySelector('.ab-tb').textContent = fab(B, item, 'b');
   }
   function playhead() { const d = dur(); if (!d) return;
     elPlayed.style.width = Math.min(100, v.currentTime / d * 100) + '%'; elCur.textContent = fmtTime(v.currentTime); }
@@ -405,6 +407,7 @@ function makeTile(item, idx) {
   attachZoom(tile, v, item);                                    // 두 손가락으로 이 칸만 확대·이동
   tile.addEventListener('click', () => { if (!tile._noClick) toggleAudio(idx); });  // 클릭=소리 토글(확대·이동 중엔 무시)
   tile.addEventListener('dblclick', () => v.requestFullscreen?.());
+  if (window.vgDecorate && item.path) window.vgDecorate({ tile, bar, v, item, idx, layoutSeek, playhead, ab });   // 맥 편집(✂️·➕)
   return tile;
 }
 
@@ -506,7 +509,8 @@ function curVideo(idx) { const t = grid.querySelector(`.tile[data-idx="${idx}"]`
 
 // ── 세션(최근) 저장/복원 ──────────────────────────────
 function saveSession() {
-  localStorage.setItem('vg:session', JSON.stringify({ layout, cellKeys: cells.map(c => c ? c.key : null), source: currentSource, count: videos.length }));
+  localStorage.setItem('vg:session', JSON.stringify({ layout, cellKeys: cells.map(c => c ? c.key : null), source: currentSource, count: videos.length,
+    ...(currentSource === 'path' ? { paths: videos.map(v => v.path) } : {}) }));
 }
 function loadSessionRaw() { try { return JSON.parse(localStorage.getItem('vg:session') || '{}'); } catch { return {}; } }
 function restoreSessionInto() {
@@ -776,6 +780,7 @@ function showRestoreBanner(text, onClick) {
 // 저장된 세션 복원 (시작 시 + 📂 불러오기 버튼). FSA 권한 있으면 자동, 없으면 1클릭/파일 재선택.
 async function restoreSession(gatePw = true) {
   const sess = loadSessionRaw();
+  if (window.vgRestorePaths && sess.source === 'path' && await window.vgRestorePaths(sess)) return;   // 맥 편집 도우미로 연 파일
   if (sess.layout && LAYOUT_CELLS[sess.layout]) { layout = sess.layout; setLayoutUI(); cells = Array.from({ length: LAYOUT_CELLS[layout] }, () => null); render(); }
   let stored = null; try { stored = await loadHandle(); } catch {}
   if (stored) {
@@ -828,5 +833,9 @@ async function bootRestore() {
   updateSlotUI();
   const filled = SLOTS.filter(s => slotMeta(s));
   setHint(filled.length ? `슬롯 ${filled.join('/')} 저장됨 — 눌러서 불러오기` : '폴더/파일을 불러온 뒤 A·B·C에 저장하세요');
+  // 맥 편집 도우미 주소(127.0.0.1:8003)로 열렸으면 편집 기능(✂️ 구간 삭제·➕ 덧붙이기)을 붙인다
+  if (location.port === '8003') {
+    try { const r = await fetch('/api/hello'); if (r.ok) await new Promise((res) => { const sc = document.createElement('script'); sc.src = 'helper/edit.js?v=2'; sc.onload = sc.onerror = res; document.head.appendChild(sc); }); } catch {}
+  }
   await bootRestore();
 })();

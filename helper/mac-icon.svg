@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="#0b0f14"/>
+  <g fill="none" stroke="#38bdf8" stroke-width="22">
+    <rect x="200" y="270" width="180" height="136" rx="16"/>
+    <rect x="422" y="270" width="180" height="136" rx="16"/>
+    <rect x="644" y="270" width="180" height="136" rx="16"/>
+    <rect x="200" y="456" width="180" height="136" rx="16"/>
+    <rect x="422" y="456" width="180" height="136" rx="16"/>
+  </g>
+  <path d="M480 310 L560 338 L480 366 Z" fill="#38bdf8"/>
+  <circle cx="700" cy="730" r="150" fill="#f59e0b"/>
+  <g stroke="#0b0f14" stroke-width="20" fill="none" stroke-linecap="round">
+    <circle cx="640" cy="790" r="34"/><circle cx="760" cy="790" r="34"/>
+    <path d="M664 764 L752 650"/><path d="M736 764 L648 650"/>
+  </g>
+  <text x="290" y="800" font-family="-apple-system,Helvetica" font-size="120" font-weight="700" fill="#e5e7eb" text-anchor="middle">MAC</text>
+</svg>

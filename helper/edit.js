@@ -351,11 +351,14 @@
       if (!item._rt) return;
       const rt = item._rt, { fa, fb } = cur(); if (fb <= fa) return;
       pend.push([fa, fb]);
-      const o = getOpt(item.key); delete o.loopA; delete o.loopB; o.loopOn = false; setOpt(item.key, o);
+      // A(구간 시작)는 담은 구간 바로 다음 프레임으로, B 는 영상 끝으로 — 반복은 끈 채로(재생 위치와 같은 곳에서 다음 구간을 잡기 쉽게)
+      const o = getOpt(item.key); delete o.loopB; o.loopOn = false;
+      if (fb < rt.length) o.loopA = rt[fb]; else delete o.loopA;
+      setOpt(item.key, o);
       try { v.currentTime = fb < rt.length ? rt[fb] + 0.001 : rt[rt.length - 1]; } catch {}
       layoutSeek(); playhead(); show();
       v.play().catch(() => {});
-      setHint(`✂️ ${pend.length}번째 구간을 담았어요 (#${fa}~#${fb - 1}) — 이어서 #${Math.min(fb, rt.length - 1)} 부터 재생`);
+      setHint(`✂️ ${pend.length}번째 구간을 담았어요 (#${fa}~#${fb - 1}) — 구간 시작(A)·재생 위치를 #${Math.min(fb, rt.length - 1)} 로 옮겼어요`);
     };
 
     const runJob = (kind, body, label) => runJobOn(tile, kind, body, label);

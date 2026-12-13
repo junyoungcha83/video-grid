@@ -37,8 +37,17 @@
   .editrow{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:2px 6px 4px;font-size:12px}
   .editrow .fx{display:inline-flex;gap:2px;align-items:center}
   .editrow .fl{color:#cbd5e1;font-variant-numeric:tabular-nums}
-  .editrow .chip{background:#7f1d1d;color:#fecaca;border-radius:6px;padding:1px 6px;display:inline-flex;gap:4px;align-items:center}
-  .editrow .chip button{background:none;border:0;color:#fecaca;cursor:pointer;padding:0}
+  /* 버리기(A옵션)=빨강, 살리기(B옵션)=파랑 */
+  body.vg-mac{--cut:#ef4444;--cut-bg:#7f1d1d;--cut-fg:#fecaca}
+  body.vg-mac.vg-keep{--cut:#3b82f6;--cut-bg:#1e3a8a;--cut-fg:#dbeafe}
+  body.vg-mac .seek-region{background:color-mix(in srgb,var(--cut) 40%,transparent)}
+  body.vg-mac .seek.looping .seek-region{background:color-mix(in srgb,var(--cut) 70%,transparent)}
+  .seek .vg-mark{position:absolute;top:50%;transform:translateY(-50%);height:10px;background:var(--cut);opacity:.85;border-radius:2px;pointer-events:none}
+  #btnModeDrop.sel{background:#ef4444;border-color:#ef4444;color:#fff;font-weight:800}
+  #btnModeKeep.sel{background:#3b82f6;border-color:#3b82f6;color:#fff;font-weight:800}
+  .editrow .e-add{border-color:var(--cut);color:var(--cut-fg)}
+  .editrow .chip{background:var(--cut-bg);color:var(--cut-fg);border-radius:6px;padding:1px 6px;display:inline-flex;gap:4px;align-items:center}
+  .editrow .chip button{background:none;border:0;color:var(--cut-fg);cursor:pointer;padding:0}
   .vg-prog{position:absolute;inset:0;background:rgba(0,0,0,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;z-index:50;font-weight:700;text-align:center;padding:10px}
   .vg-prog .bar{width:70%;height:8px;background:#334155;border-radius:4px;overflow:hidden}
   .vg-prog .vg-cancel{margin-top:6px;font-size:14px;padding:8px 18px}
@@ -73,9 +82,9 @@
 
   const modal = (html) => { const ov = document.createElement('div'); ov.className = 'vg-ov'; ov.innerHTML = `<div class="vg-box">${html}</div>`; document.body.appendChild(ov); return ov; };
   // 확인 창(브라우저 confirm 대신)
-  const ask = (title, msg, okLabel, danger) => new Promise((res) => {
+  const ask = (title, msg, okLabel, danger, noLabel = '취소') => new Promise((res) => {
     const ov = modal(`<div class="vg-head">${title}</div><div class="vg-msg">${msg}</div>
-      <div class="vg-foot"><button class="vg-btn" data-r="0">취소</button><button class="vg-btn ${danger ? 'red' : 'pri'}" data-r="1">${okLabel}</button></div>`);
+      <div class="vg-foot"><button class="vg-btn" data-r="0">${noLabel}</button><button class="vg-btn ${danger ? 'red' : 'pri'}" data-r="1">${okLabel}</button></div>`);
     ov.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => { ov.remove(); res(b.dataset.r === '1'); });
   });
 
@@ -189,6 +198,33 @@
     mergeBtn.textContent = w.length >= 2 ? `🔗 대기 합치기 (${w.length}개)` : '🔗 대기 합치기';
     mergeBtn.classList.toggle('on', w.length >= 4);
   };
+  // ── 작업 옵션: A옵션 버리기(담은 부분을 지움) / B옵션 살리기(담은 부분만 남김) ──
+  const MODE = 'vg:mode';
+  const modeNow = () => { try { return localStorage.getItem(MODE) === 'keep' ? 'keep' : 'drop'; } catch { return 'drop'; } };
+  window.vgMode = modeNow;
+  const mDrop = document.createElement('button'), mKeep = document.createElement('button');
+  mDrop.className = mKeep.className = 'btn'; mDrop.id = 'btnModeDrop'; mKeep.id = 'btnModeKeep';
+  mDrop.textContent = '🗑 A 버리기'; mDrop.title = 'A옵션 — 담은 부분(빨강)을 지우고 나머지를 남김';
+  mKeep.textContent = '💙 B 살리기'; mKeep.title = 'B옵션 — 담은 부분(파랑)만 남기고 나머지를 지움';
+  mergeBtn.after(mDrop); mDrop.after(mKeep);
+  const syncMode = () => { const m = modeNow(); document.body.classList.toggle('vg-keep', m === 'keep'); mDrop.classList.toggle('sel', m === 'drop'); mKeep.classList.toggle('sel', m === 'keep'); };
+  syncMode();
+  async function switchMode(to) {
+    if (modeNow() === to) return;
+    const n = videos.reduce((k, it) => k + ((it._cuts && it._cuts.length) || 0), 0);
+    let saved = 0; try { for (let i = 0; i < localStorage.length; i++) if ((localStorage.key(i) || '').startsWith('vg:cuts:')) saved++; } catch {}
+    const ok = await ask('⚠️ 옵션 바꾸기', `<b>정말로 진행하시겠습니까?</b><br><br>
+      ${to === 'keep' ? '🗑 A 버리기 → <b>💙 B 살리기</b>(담은 부분만 남김)' : '💙 B 살리기 → <b>🗑 A 버리기</b>(담은 부분을 지움)'}로 바꿉니다.<br>
+      지금 옵션으로 담아 둔 구간${n || saved ? ` (${Math.max(n, saved)}개 영상/구간)` : ''}은 <b>모두 지워집니다</b>. 영상 파일은 그대로예요.`, '예', true, '아니요');
+    if (!ok) return;
+    videos.forEach((it) => { it._cuts = []; });
+    try { const ks = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i) || ''; if (k.startsWith('vg:cuts:')) ks.push(k); } ks.forEach((k) => localStorage.removeItem(k)); } catch {}
+    try { localStorage.setItem(MODE, to); } catch {}
+    syncMode(); render();
+    setHint(to === 'keep' ? '💙 B 살리기 — 남길 부분을 담으세요(파랑). 실행하면 담은 부분만 남아요' : '🗑 A 버리기 — 지울 부분을 담으세요(빨강). 실행하면 담은 부분이 지워져요');
+  }
+  mDrop.onclick = () => switchMode('drop'); mKeep.onclick = () => switchMode('keep');
+
   new MutationObserver(syncMerge).observe(document.getElementById('grid'), { childList: true });
   syncMerge();
   mergeBtn.onclick = async () => {
@@ -282,13 +318,15 @@
   // ── 칸마다 ✂️ 줄 ──
   window.vgDecorate = ({ tile, bar, v, item, idx, layoutSeek, playhead, ab }) => {
     const row = document.createElement('div'); row.className = 'editrow';
+    const keep = modeNow() === 'keep';   // B옵션(살리기)
     row.innerHTML = `<button class="ic e-play" title="재생 / 멈춤 (스페이스바는 전체)">⏸ 멈춤</button>
       <span class="fx e-rate" title="재생 속도(소리 높낮이는 그대로)"><button class="ic" data-r="1">1배</button><button class="ic" data-r="1.5">1.5배</button><button class="ic" data-r="2">2배</button></span>
       <span class="fx">A <button class="ic fn" data-k="a" data-d="-1" title="지울 첫 프레임을 한 프레임 앞으로">◀1프레임</button><button class="ic fn" data-k="a" data-d="1" title="한 프레임 뒤로">1프레임▶</button></span>
       <span class="fx">B <button class="ic fn" data-k="b" data-d="-1" title="남길 첫 프레임을 한 프레임 앞으로">◀1프레임</button><button class="ic fn" data-k="b" data-d="1" title="한 프레임 뒤로">1프레임▶</button></span>
       <span class="fl">불러오는 중…</span><span class="grow"></span>
-      <button class="ic e-add" title="지금 A~B 를 지울 구간 목록에 담기">✂️ 담기</button>
-      <button class="ic e-run" title="담은 구간(없으면 지금 A~B)을 지우고 원본을 바꿔 끼우기">✂️ 지우기</button>
+      ${keep ? '<button class="ic e-add" title="지금 A~B 를 남길 부분 목록에 담기(파랑)">💙 넣을 부분 담기</button>'
+             : '<button class="ic e-add" title="지금 A~B 를 자를 부분 목록에 담기(빨강)">✂️ 자를 부분 담기</button>'}
+      <button class="ic e-run" title="${keep ? '담은 부분(없으면 지금 A~B)만 남기고 나머지를 지우기' : '담은 구간(없으면 지금 A~B)을 지우고 원본을 바꿔 끼우기'}">${keep ? '💙 남기기' : '✂️ 지우기'}</button>
       <button class="ic e-join" title="다른 영상을 덧붙이기">➕ 덧붙이기</button>
       <button class="ic e-park" title="편집을 마친 영상을 오른쪽 대기 칸으로 보내기(눌러도 되고, 칸 자체를 대기 칸으로 끌어다 놓아도 됨)">⤵ 대기로</button>
       <span class="chips"></span>`;
@@ -313,10 +351,14 @@
       if (sig === lastSig && fl.innerHTML) return;            // 바뀐 게 없으면 그대로(재생 중 자주 불려도 가볍게)
       lastSig = sig; saveCuts(item);
       const rt = item._rt, end = (i) => (i < rt.length ? rt[i] : rt[rt.length - 1] + (rt[1] - rt[0] || 1 / 30));
-      fl.innerHTML = `지울 구간 <b>#${fa} ~ #${fb - 1}</b> (${fb - fa}프레임 · ${(end(fb) - rt[fa]).toFixed(3)}초) · ${inf.vcodec.toUpperCase()} ${inf.w}×${inf.h}`;
-      chips.innerHTML = pend.map(([a, b], i) => `<span class="chip">✂️ ${fmtMs(rt[a])}~${fmtMs(end(b))}<button data-i="${i}" title="빼기">×</button></span>`).join('');
+      fl.innerHTML = `${keep ? '남길' : '지울'} 구간 <b>#${fa} ~ #${fb - 1}</b> (${fb - fa}프레임 · ${(end(fb) - rt[fa]).toFixed(3)}초) · ${inf.vcodec.toUpperCase()} ${inf.w}×${inf.h}`;
+      chips.innerHTML = pend.map(([a, b], i) => `<span class="chip">${keep ? '💙' : '✂️'} ${fmtMs(rt[a])}~${fmtMs(end(b))}<button data-i="${i}" title="빼기">×</button></span>`).join('');
       chips.querySelectorAll('button').forEach((b) => b.onclick = () => { pend.splice(+b.dataset.i, 1); show(); });
-      row.querySelector('.e-run').textContent = pend.length ? `✂️ 지우기(${pend.length}구간)` : '✂️ 지우기';
+      row.querySelector('.e-run').textContent = keep ? (pend.length ? `💙 남기기(${pend.length}구간)` : '💙 남기기') : (pend.length ? `✂️ 지우기(${pend.length}구간)` : '✂️ 지우기');
+      // 재생바 위에 담은 구간 표시(빨강/파랑)
+      const sk = bar.querySelector('.seek'), tot = end(rt.length) || 1;
+      sk.querySelectorAll('.vg-mark').forEach((x) => x.remove());
+      pend.forEach(([a, b]) => { const m = document.createElement('div'); m.className = 'vg-mark'; m.style.left = (rt[a] / tot * 100) + '%'; m.style.width = Math.max(0.3, (end(b) - rt[a]) / tot * 100) + '%'; sk.insertBefore(m, sk.firstChild); });
     }
     v.addEventListener('timeupdate', () => show());          // 1초·5초 버튼·손잡이로 A·B 를 옮기면 재생 중에도 바로 반영
     v.addEventListener('loadedmetadata', () => show());
@@ -360,7 +402,7 @@
       try { v.currentTime = fb < rt.length ? rt[fb] + 0.001 : rt[rt.length - 1]; } catch {}
       layoutSeek(); playhead(); show();
       v.play().catch(() => {});
-      setHint(`✂️ ${pend.length}번째 구간을 담았어요 (#${fa}~#${fb - 1}) — 구간 시작(A)·재생 위치를 #${Math.min(fb, rt.length - 1)} 로 옮겼어요`);
+      setHint(`${keep ? '💙 남길' : '✂️ 자를'} 부분 ${pend.length}번째를 담았어요 (#${fa}~#${fb - 1}) — 구간 시작(A)·재생 위치를 #${Math.min(fb, rt.length - 1)} 로 옮겼어요`);
     };
 
     const runJob = (kind, body, label) => runJobOn(tile, kind, body, label);
@@ -374,6 +416,7 @@
 
     row.querySelector('.e-run').onclick = async () => {
       if (!item._rt) return;
+      if (keep) return runKeep();
       const rt = item._rt, end = (i) => (i < rt.length ? rt[i] : rt[rt.length - 1] + (rt[1] - rt[0] || 1 / 30));
       const ranges = pend.length ? pend.slice() : [[cur().fa, cur().fb]];
       if (ranges.some(([a, b]) => b <= a)) return;
@@ -388,6 +431,29 @@
       try { const j = await runJob('cut', { path: item.path, ranges }, `✂️ ${escapeHtml(item.name)} 편집 중`); setHint(`✂️ ${j.result.removedSec.toFixed(3)}초를 지웠어요 — 원본은 휴지통에`); refresh(j); }
       catch (e) { if (e.cancelled) setHint('✋ ' + e.message); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
     };
+
+    // B옵션: 담은 부분만 남기기 = 담은 구간의 '나머지'를 지우기(남는 부분은 원래 순서대로 이어짐)
+    async function runKeep() {
+      const rt = item._rt, n = rt.length, end = (i) => (i < n ? rt[i] : rt[n - 1] + (rt[1] - rt[0] || 1 / 30));
+      const src = (pend.length ? pend.slice() : [[cur().fa, cur().fb]]).map(([a, b]) => [Math.max(0, a), Math.min(n, b)]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+      const keeps = [];
+      for (const [a, b] of src) { if (keeps.length && a <= keeps[keeps.length - 1][1]) keeps[keeps.length - 1][1] = Math.max(keeps[keeps.length - 1][1], b); else keeps.push([a, b]); }
+      if (!keeps.length) return;
+      const dels = []; let c = 0;
+      for (const [a, b] of keeps) { if (a > c) dels.push([c, a]); c = b; }
+      if (c < n) dels.push([c, n]);
+      if (!dels.length) { await ask('💙 남기기', '남길 구간이 영상 전체라서 지울 부분이 없어요.', '확인'); return; }
+      const ks = keeps.reduce((t, [a, b]) => t + end(b) - rt[a], 0), ds = dels.reduce((t, [a, b]) => t + end(b) - rt[a], 0);
+      const ok = await ask('💙 담은 부분만 남기기',
+        `<b>${escapeHtml(item.name)}</b> 에서 담은 <b>${keeps.length}구간 · ${ks.toFixed(3)}초</b>만 남기고, 나머지 ${dels.length}곳 · <b>${ds.toFixed(3)}초</b>(${dels.reduce((t, [a, b]) => t + b - a, 0)}프레임)를 지웁니다.<br>`
+        + keeps.map(([a, b]) => `· 남김 ${fmtMs(rt[a])} ~ ${fmtMs(end(b))} (프레임 #${a}~#${b - 1})`).join('<br>')
+        + `<br><br>남는 부분은 원래 순서대로 이어집니다. 영상 전체를 다시 압축하고(원본 비트레이트의 2배, 같은 코덱),<br>`
+        + `완성본을 검사한 뒤 <b>원본은 맥 휴지통</b>으로 보내고 같은 이름으로 바꿔 끼웁니다.`,
+        '남기고 바꿔 끼우기', true);
+      if (!ok) return;
+      try { const j = await runJob('cut', { path: item.path, ranges: dels }, `💙 ${escapeHtml(item.name)} 편집 중`); setHint(`💙 ${ks.toFixed(3)}초를 남기고 ${j.result.removedSec.toFixed(3)}초를 지웠어요 — 원본은 휴지통에`); refresh(j); }
+      catch (e) { if (e.cancelled) setHint('✋ ' + e.message); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
+    }
 
     row.querySelector('.e-join').onclick = async () => {
       if (!item._rt) return;

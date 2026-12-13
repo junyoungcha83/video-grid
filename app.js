@@ -264,7 +264,6 @@ function makeTile(item, idx) {
     bar.querySelector('.zreset').onclick = () => { const o = getOpt(item.key); delete o.zoom; setOpt(item.key, o); render(); };
     tile.appendChild(img); tile.appendChild(bar);
     attachZoom(tile, img, item);
-    tile.addEventListener('dblclick', () => tile.requestFullscreen?.());
     return tile;
   }
   const v = document.createElement('video'); v.className = 'media';
@@ -316,11 +315,15 @@ function makeTile(item, idx) {
     </div>
     <div class="nudgerow">
       <span class="ng"><span class="ab-lbl a">A <b class="ab-ta">0:00</b></span>
+        <button class="ic nudge" data-k="a" data-d="-5" title="구간 시작을 5초 앞으로">◀5초</button>
         <button class="ic nudge" data-k="a" data-d="-1" title="구간 시작을 1초 앞으로">◀1초</button>
-        <button class="ic nudge" data-k="a" data-d="1" title="구간 시작을 1초 뒤로">1초▶</button></span>
+        <button class="ic nudge" data-k="a" data-d="1" title="구간 시작을 1초 뒤로">1초▶</button>
+        <button class="ic nudge" data-k="a" data-d="5" title="구간 시작을 5초 뒤로">5초▶</button></span>
       <span class="ng"><span class="ab-lbl b">B <b class="ab-tb">0:00</b></span>
+        <button class="ic nudge" data-k="b" data-d="-5" title="구간 끝을 5초 앞으로">◀5초</button>
         <button class="ic nudge" data-k="b" data-d="-1" title="구간 끝을 1초 앞으로">◀1초</button>
-        <button class="ic nudge" data-k="b" data-d="1" title="구간 끝을 1초 뒤로">1초▶</button></span>
+        <button class="ic nudge" data-k="b" data-d="1" title="구간 끝을 1초 뒤로">1초▶</button>
+        <button class="ic nudge" data-k="b" data-d="5" title="구간 끝을 5초 뒤로">5초▶</button></span>
     </div>
     <div class="btnrow">
       <span class="nm" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</span>
@@ -409,7 +412,7 @@ function makeTile(item, idx) {
   layoutSeek();
   if (!waiting) attachZoom(tile, v, item);                      // 두 손가락으로 이 칸만 확대·이동(작은 대기 칸은 빼고)
   tile.addEventListener('click', () => { if (tile._noClick) return; if (waiting) swapMain(idx); else toggleAudio(idx); });  // 클릭=소리 토글 · 대기 칸은 큰 화면과 맞바꾸기
-  tile.addEventListener('dblclick', () => v.requestFullscreen?.());
+  // 더블클릭 전체화면은 뺐다 — 구간 버튼을 빠르게 연달아 누르면 전체화면으로 바뀌어 불편했음
   if (window.vgDecorate && item.path && !waiting) window.vgDecorate({ tile, bar, v, item, idx, layoutSeek, playhead, ab });   // 맥 편집(✂️·➕)
   if (window.vgTile) window.vgTile({ tile, item, idx, waiting });
   return tile;
@@ -842,7 +845,7 @@ async function bootRestore() {
   setHint(filled.length ? `슬롯 ${filled.join('/')} 저장됨 — 눌러서 불러오기` : '폴더/파일을 불러온 뒤 A·B·C에 저장하세요');
   // 맥 편집 도우미 주소(127.0.0.1:8003)로 열렸으면 편집 기능(✂️ 구간 삭제·➕ 덧붙이기)을 붙인다
   if (location.port === '8003') {
-    try { const r = await fetch('/api/hello'); if (r.ok) await new Promise((res) => { const sc = document.createElement('script'); sc.src = 'helper/edit.js?v=7'; sc.onload = sc.onerror = res; document.head.appendChild(sc); }); } catch {}
+    try { const r = await fetch('/api/hello'); if (r.ok) await new Promise((res) => { const sc = document.createElement('script'); sc.src = 'helper/edit.js?v=8'; sc.onload = sc.onerror = res; document.head.appendChild(sc); }); } catch {}
   }
   await bootRestore();
 })();

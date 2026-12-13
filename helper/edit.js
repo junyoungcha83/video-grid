@@ -283,15 +283,19 @@
       const fa = typeof o.loopA === 'number' ? nearestIdx(rt, o.loopA) : 0;
       const fb = typeof o.loopB !== 'number' || (isFinite(d) && d > 0 && o.loopB >= d - 1e-3) ? rt.length : nearestIdx(rt, o.loopB);
       return { fa, fb }; };
+    let lastSig = '';
     function show() {
       if (!item._rt) return;
-      const { fa, fb } = cur(), rt = item._rt, end = (i) => (i < rt.length ? rt[i] : rt[rt.length - 1] + (rt[1] - rt[0] || 1 / 30));
+      const { fa, fb } = cur(), sig = `${fa},${fb},${JSON.stringify(pend)}`;
+      if (sig === lastSig && fl.innerHTML) return;            // 바뀐 게 없으면 그대로(재생 중 자주 불려도 가볍게)
+      lastSig = sig;
+      const rt = item._rt, end = (i) => (i < rt.length ? rt[i] : rt[rt.length - 1] + (rt[1] - rt[0] || 1 / 30));
       fl.innerHTML = `지울 구간 <b>#${fa} ~ #${fb - 1}</b> (${fb - fa}프레임 · ${(end(fb) - rt[fa]).toFixed(3)}초) · ${inf.vcodec.toUpperCase()} ${inf.w}×${inf.h}`;
       chips.innerHTML = pend.map(([a, b], i) => `<span class="chip">✂️ ${fmtMs(rt[a])}~${fmtMs(end(b))}<button data-i="${i}" title="빼기">×</button></span>`).join('');
       chips.querySelectorAll('button').forEach((b) => b.onclick = () => { pend.splice(+b.dataset.i, 1); show(); });
       row.querySelector('.e-run').textContent = pend.length ? `✂️ 지우기(${pend.length}구간)` : '✂️ 지우기';
     }
-    v.addEventListener('timeupdate', () => { if (item._rt && !v.paused) return; show(); });
+    v.addEventListener('timeupdate', () => show());          // 1초·5초 버튼·손잡이로 A·B 를 옮기면 재생 중에도 바로 반영
     v.addEventListener('loadedmetadata', () => show());
     // 한 프레임씩 — 옮긴 프레임을 화면에 띄워 바로 확인(A=지울 첫 프레임, B=다시 시작할 첫 프레임)
     row.querySelectorAll('.fn').forEach((b) => b.onclick = () => {

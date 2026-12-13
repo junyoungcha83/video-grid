@@ -256,6 +256,18 @@
     } catch { return false; }
   };
 
+  // ── 담은 구간 저장(localStorage) ──
+  const CK = (it) => 'vg:cuts:' + it.path;
+  function loadCuts(it) {
+    try { const d = JSON.parse(localStorage.getItem(CK(it)) || 'null');
+      if (d && d.size === it.size && d.mtime === it.mtime && Array.isArray(d.cuts)) return d.cuts.filter((c) => Array.isArray(c) && c[1] > c[0]); } catch {}
+    return [];
+  }
+  function saveCuts(it) {
+    try { if (it._cuts && it._cuts.length) localStorage.setItem(CK(it), JSON.stringify({ size: it.size, mtime: it.mtime, cuts: it._cuts }));
+          else localStorage.removeItem(CK(it)); } catch {}
+  }
+
   // ── 프레임 정보 ──
   const frameInfo = (item) => (item._info ||= api('/api/info?path=' + enc(item.path)).catch((e) => { item._info = null; throw e; }));
   // 화면 시각(currentTime) ↔ 프레임 번호. 화면 시각 0 = 첫 프레임.
@@ -283,7 +295,8 @@
     bar.insertBefore(row, bar.querySelector('.btnrow'));
     row.addEventListener('click', (e) => e.stopPropagation());
     const fl = row.querySelector('.fl'), chips = row.querySelector('.chips');
-    const pend = (item._cuts ||= []);   // 담은 구간 [[fa,fb]] — 프레임 번호
+    // 담은 구간 [[fa,fb]] — 프레임 번호. 새로고침해도 남도록 파일별로 저장(파일이 바뀌면 크기·날짜가 달라 버림)
+    const pend = (item._cuts ||= loadCuts(item));
     let inf = null;
     frameInfo(item).then((d) => { inf = d; item._rt = relTimes(d); show(); layoutSeek(); })
       .catch((e) => { fl.textContent = '⚠️ ' + e.message; });
@@ -298,7 +311,7 @@
       if (!item._rt) return;
       const { fa, fb } = cur(), sig = `${fa},${fb},${JSON.stringify(pend)}`;
       if (sig === lastSig && fl.innerHTML) return;            // 바뀐 게 없으면 그대로(재생 중 자주 불려도 가볍게)
-      lastSig = sig;
+      lastSig = sig; saveCuts(item);
       const rt = item._rt, end = (i) => (i < rt.length ? rt[i] : rt[rt.length - 1] + (rt[1] - rt[0] || 1 / 30));
       fl.innerHTML = `지울 구간 <b>#${fa} ~ #${fb - 1}</b> (${fb - fa}프레임 · ${(end(fb) - rt[fa]).toFixed(3)}초) · ${inf.vcodec.toUpperCase()} ${inf.w}×${inf.h}`;
       chips.innerHTML = pend.map(([a, b], i) => `<span class="chip">✂️ ${fmtMs(rt[a])}~${fmtMs(end(b))}<button data-i="${i}" title="빼기">×</button></span>`).join('');
@@ -348,8 +361,8 @@
     const runJob = (kind, body, label) => runJobOn(tile, kind, body, label);
     function refresh(j, it = item) {
       const oldKey = it.key;
-      it.size = j.size; it.mtime = Math.round(j.mtime * 1000); it.key = `${it.name}::${it.size}`;
-      it.url = `/media?path=${enc(it.path)}&t=${it.mtime}`; it._info = null; it._rt = null; it._cuts = [];
+      it.size = j.size; it.mtime = Math.floor(j.mtime * 1000); it.key = `${it.name}::${it.size}`;   // mtime 은 /api/stat 과 같이 내림
+      it.url = `/media?path=${enc(it.path)}&t=${it.mtime}`; it._info = null; it._rt = null; it._cuts = []; saveCuts(it);
       const o = getOpt(oldKey); delete o.loopA; delete o.loopB; o.loopOn = false; delete o.pos; setOpt(it.key, o);
       saveSession(); render();
     }

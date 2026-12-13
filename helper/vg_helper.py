@@ -28,6 +28,11 @@ def allowed(p):
 class H(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw): super().__init__(*a, directory=APP_DIR, **kw)
     def log_message(self, *a): pass
+    def end_headers(self):
+        # 앱 파일(app.js·styles.css 등)을 브라우저가 옛것으로 재사용하지 않게 — 고친 화면이 바로 보이도록
+        if not any(h.lower().startswith(b'cache-control') for h in getattr(self, '_headers_buffer', [])):
+            self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
 
     def _json(self, obj, code=200):
         b = json.dumps(obj, ensure_ascii=False).encode()

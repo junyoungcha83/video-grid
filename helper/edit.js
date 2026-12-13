@@ -43,7 +43,10 @@
   .vg-prog .bar{width:70%;height:8px;background:#334155;border-radius:4px;overflow:hidden}
   .vg-prog .bar i{display:block;height:100%;background:#22c55e;width:0}
   #grid{position:relative}
-  .grid.layout-edit{grid-template-columns:80% 1fr}
+  /* 편집 1+4 배열(styles.css 가 옛것이어도 깨지지 않게 여기에도 둔다): 큰 화면 = 가로 80% × 세로 전체, 대기 1~4 = 오른쪽 세로 한 줄 */
+  .grid.layout-edit{grid-template-columns:80% 1fr;grid-template-rows:repeat(4,minmax(0,1fr))}
+  .grid.layout-edit>.tile:first-child{grid-column:1;grid-row:1 / span 4}
+  .grid.layout-edit>.tile:not(:first-child){grid-column:2}
   .tile.vg-drop{outline:3px dashed #fde047;outline-offset:-3px}
   .tile.vg-dragging{opacity:.45}
   .editrow .e-park{cursor:grab}

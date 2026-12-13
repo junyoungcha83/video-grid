@@ -308,6 +308,7 @@ function makeTile(item, idx) {
       <div class="seek">
         <div class="seek-region"></div>
         <div class="seek-played"></div>
+        <div class="seek-head" title="지금 위치"></div>
         <div class="seek-hand sa" title="구간 시작 A — 드래그"></div>
         <div class="seek-hand sb" title="구간 끝 B — 드래그"></div>
       </div>
@@ -335,7 +336,7 @@ function makeTile(item, idx) {
       <button class="ic close" title="이 칸 비우기">×</button>
     </div>`;
   const seek = bar.querySelector('.seek');
-  const elRegion = bar.querySelector('.seek-region'), elPlayed = bar.querySelector('.seek-played');
+  const elRegion = bar.querySelector('.seek-region'), elPlayed = bar.querySelector('.seek-played'), elHead = bar.querySelector('.seek-head');
   const elA = bar.querySelector('.sa'), elB = bar.querySelector('.sb');
   const elCur = bar.querySelector('.t-cur'), elDur = bar.querySelector('.t-dur');
 
@@ -354,9 +355,13 @@ function makeTile(item, idx) {
     bar.querySelector('.ab-ta').textContent = fab(A, item, 'a'); bar.querySelector('.ab-tb').textContent = fab(B, item, 'b');
   }
   function playhead() { const d = dur(); if (!d) return;
-    elPlayed.style.width = Math.min(100, v.currentTime / d * 100) + '%'; elCur.textContent = fmtTime(v.currentTime); }
+    const pc = Math.min(100, v.currentTime / d * 100) + '%';
+    elPlayed.style.width = pc; elHead.style.left = pc; elCur.textContent = fmtTime(v.currentTime); }
 
   v.addEventListener('loadedmetadata', () => { layoutSeek(); playhead(); });
+  // 재생 중엔 화면 갱신마다 위치 표시(▼)를 옮겨 부드럽게(timeupdate 는 1초에 4번 정도라 뚝뚝 끊김)
+  const follow = () => { if (v.paused || !v.isConnected) return; playhead(); requestAnimationFrame(follow); };
+  v.addEventListener('play', () => requestAnimationFrame(follow));
   v.addEventListener('durationchange', () => { layoutSeek(); });   // webm 등 길이 나중 확정 대응
 
   const fracFromX = (x) => { const r = seek.getBoundingClientRect(); return Math.min(1, Math.max(0, (x - r.left) / r.width)); };

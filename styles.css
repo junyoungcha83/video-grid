@@ -97,6 +97,10 @@ body.bar-hidden .show-bar { display: block; }
 .seek.looping .seek-region { background: rgba(56,189,248,.55); }
 .seek-played { position: absolute; left: 0; top: 50%; transform: translateY(-50%); height: 4px;
   background: var(--accent); border-radius: 3px; pointer-events: none; }
+/* 지금 위치 — 빨간 역삼각형(▼), 재생바 바로 위 */
+.seek-head { position: absolute; top: -9px; width: 0; height: 0; transform: translateX(-50%); pointer-events: none; z-index: 2;
+  border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 11px solid #ef4444;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 1px 1px rgba(0,0,0,.7)); }   /* 빨간 화면 위에서도 보이게 흰 테두리 */
 .seek-hand { position: absolute; top: 50%; transform: translate(-50%, -50%); width: 12px; height: 15px;
   border-radius: 4px; background: #e5e7eb; border: 1.5px solid #06283a; cursor: ew-resize; touch-action: none;
   box-shadow: 0 1px 3px rgba(0,0,0,.55); }

@@ -23,7 +23,7 @@ rm -f "$APP/Contents/Resources/Assets.car"           # 기본 스크립트 아�
 codesign --force --sign - "$APP" 2>/dev/null || true
 touch "$APP"
 # 독에 없으면 올리기
-if ! defaults read com.apple.dock persistent-apps | grep -q "비디오 그리드 편집"; then
+if ! defaults read com.apple.dock persistent-apps | python3 -c 'import sys,urllib.parse,unicodedata as u;t=u.normalize("NFC",urllib.parse.unquote(sys.stdin.read()));sys.exit(0 if "비디오 그리드 편집.app" in t else 1)'; then
   defaults write com.apple.dock persistent-apps -array-add "<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>file://$(python3 -c 'import urllib.parse,sys;print(urllib.parse.quote(sys.argv[1]))' "$APP")/</string><key>_CFURLStringType</key><integer>15</integer></dict></dict></dict>"
   killall Dock
 fi

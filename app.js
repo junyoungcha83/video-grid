@@ -850,7 +850,7 @@ async function bootRestore() {
   setHint(filled.length ? `슬롯 ${filled.join('/')} 저장됨 — 눌러서 불러오기` : '폴더/파일을 불러온 뒤 A·B·C에 저장하세요');
   // 맥 편집 도우미 주소(127.0.0.1:8003)로 열렸으면 편집 기능(✂️ 구간 삭제·➕ 덧붙이기)을 붙인다
   if (location.hostname === '127.0.0.1' && /^80\d\d$/.test(location.port)) {
-    try { const r = await fetch('/api/hello'); if (r.ok) await new Promise((res) => { const sc = document.createElement('script'); sc.src = 'helper/edit.js?v=13'; sc.onload = sc.onerror = res; document.head.appendChild(sc); }); } catch {}
+    try { const r = await fetch('/api/hello'); if (r.ok) await new Promise((res) => { const sc = document.createElement('script'); sc.src = 'helper/edit.js?v=14'; sc.onload = sc.onerror = res; document.head.appendChild(sc); }); } catch {}
   }
   await bootRestore();
 })();

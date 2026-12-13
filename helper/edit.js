@@ -351,9 +351,11 @@
       if (!item._rt) return;
       const rt = item._rt, { fa, fb } = cur(); if (fb <= fa) return;
       pend.push([fa, fb]);
-      // A(구간 시작)는 담은 구간 바로 다음 프레임으로, B 는 영상 끝으로 — 반복은 끈 채로(재생 위치와 같은 곳에서 다음 구간을 잡기 쉽게)
+      // A(구간 시작)는 담은 구간 바로 다음 프레임으로 — 반복은 끈 채로(재생 위치와 같은 곳에서 다음 구간을 잡기 쉽게)
+      // B 는 A 에서 10초 뒤 프레임(영상 끝을 넘으면 끝)
       const o = getOpt(item.key); delete o.loopB; o.loopOn = false;
-      if (fb < rt.length) o.loopA = rt[fb]; else delete o.loopA;
+      if (fb < rt.length) { o.loopA = rt[fb]; const ib = nearestIdx(rt, rt[fb] + 10); if (ib > fb && rt[fb] + 10 < rt[rt.length - 1]) o.loopB = rt[ib]; }
+      else delete o.loopA;
       setOpt(item.key, o);
       try { v.currentTime = fb < rt.length ? rt[fb] + 0.001 : rt[rt.length - 1]; } catch {}
       layoutSeek(); playhead(); show();

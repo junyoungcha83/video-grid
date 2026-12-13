@@ -333,7 +333,17 @@
       if (i < 0) { setHint('대기 칸 4개가 다 찼어요 — 🔗 대기 합치기를 하거나 하나를 비워 주세요'); return; }
       moveCell(0, i + 1);
     };
-    row.querySelector('.e-add').onclick = () => { if (!item._rt) return; const { fa, fb } = cur(); if (fb > fa) { pend.push([fa, fb]); show(); } };
+    // 담기: 지금 A~B 를 목록에 넣고 → A·B(반복 구간)는 풀고 → 담은 구간 바로 다음 프레임(B)부터 이어서 재생
+    row.querySelector('.e-add').onclick = () => {
+      if (!item._rt) return;
+      const rt = item._rt, { fa, fb } = cur(); if (fb <= fa) return;
+      pend.push([fa, fb]);
+      const o = getOpt(item.key); delete o.loopA; delete o.loopB; o.loopOn = false; setOpt(item.key, o);
+      try { v.currentTime = fb < rt.length ? rt[fb] + 0.001 : rt[rt.length - 1]; } catch {}
+      layoutSeek(); playhead(); show();
+      v.play().catch(() => {});
+      setHint(`✂️ ${pend.length}번째 구간을 담았어요 (#${fa}~#${fb - 1}) — 이어서 #${Math.min(fb, rt.length - 1)} 부터 재생`);
+    };
 
     const runJob = (kind, body, label) => runJobOn(tile, kind, body, label);
     function refresh(j, it = item) {

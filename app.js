@@ -391,7 +391,8 @@ function makeTile(item, idx) {
   bar.querySelectorAll('.nudge').forEach((btn) => btn.onclick = () => {
     const d = dur(); if (!d) return;
     const o = getOpt(item.key), { A, B } = ab(), step = +btn.dataset.d;
-    if (btn.dataset.k === 'a') { o.loopA = Math.max(0, Math.min(A + step, B - 0.2)); o.loopOn = true; setOpt(item.key, o); try { v.currentTime = o.loopA; } catch {} }
+    // A 를 옮기면 B 는 자동으로 A 에서 5초 뒤(영상 끝을 넘으면 끝)
+    if (btn.dataset.k === 'a') { o.loopA = Math.max(0, Math.min(A + step, d - 0.2)); o.loopB = Math.min(d, o.loopA + 5); o.loopOn = true; setOpt(item.key, o); try { v.currentTime = o.loopA; } catch {} }
     else { o.loopB = Math.min(d, Math.max(B + step, A + 0.2)); o.loopOn = true; setOpt(item.key, o); try { v.currentTime = Math.max(o.loopA || 0, o.loopB - 1); } catch {} }
     layoutSeek(); playhead();
   });

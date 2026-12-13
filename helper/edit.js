@@ -43,6 +43,7 @@
   .vg-prog .bar{width:70%;height:8px;background:#334155;border-radius:4px;overflow:hidden}
   .vg-prog .bar i{display:block;height:100%;background:#22c55e;width:0}
   #grid{position:relative}
+  .grid.layout-edit{grid-template-columns:80% 1fr}
   .tile.vg-drop{outline:3px dashed #fde047;outline-offset:-3px}
   .tile.vg-dragging{opacity:.45}
   .editrow .e-park{cursor:grab}
@@ -119,7 +120,10 @@
   // 배열에 '편집(1+4)' — 왼쪽 큰 화면 1개 + 오른쪽 대기 칸 4개
   const seg = document.getElementById('layoutSeg');
   const eb = document.createElement('button'); eb.dataset.layout = 'edit'; eb.textContent = '편집 1+4'; eb.title = '왼쪽 큰 화면에서 편집, 오른쪽 작은 칸 4개는 대기';
-  seg.prepend(eb); setLayoutUI();
+  seg.prepend(eb);
+  // 맥 편집 창은 늘 「편집 1+4」로 시작(전에 3×2 등으로 저장된 배열이 남아 있어도)
+  try { const s0 = loadSessionRaw(); if (s0.layout !== 'edit') { s0.layout = 'edit'; localStorage.setItem('vg:session', JSON.stringify(s0)); } } catch {}
+  layout = 'edit'; setLayoutUI();
   const addPath = (f) => { const it = videos.find((x) => x.path === f.path) || pathItem(f); if (!videos.includes(it)) videos.push(it); return it; };
   const pad5 = (arr) => Array.from({ length: 5 }, (_, i) => arr[i] || null);
 

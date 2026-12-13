@@ -308,7 +308,7 @@ function makeTile(item, idx) {
       <div class="seek">
         <div class="seek-region"></div>
         <div class="seek-played"></div>
-        <div class="seek-head" title="지금 위치"></div>
+        <div class="seek-head" title="지금 위치"><span class="seek-head-lbl"></span></div>
         <div class="seek-hand sa" title="구간 시작 A — 드래그"></div>
         <div class="seek-hand sb" title="구간 끝 B — 드래그"></div>
       </div>
@@ -356,7 +356,9 @@ function makeTile(item, idx) {
   }
   function playhead() { const d = dur(); if (!d) return;
     const pc = Math.min(100, v.currentTime / d * 100) + '%';
-    elPlayed.style.width = pc; elHead.style.left = pc; elCur.textContent = fmtTime(v.currentTime); }
+    elPlayed.style.width = pc; elHead.style.left = pc;
+    const hl = elHead.firstChild, ht = (window.vgFmtAB || fmtTime)(v.currentTime, item, 'h'); if (hl.textContent !== ht) hl.textContent = ht;   // ▼ 위에 지금 시각(맥 편집에선 프레임 번호까지)
+    elCur.textContent = fmtTime(v.currentTime); }
 
   v.addEventListener('loadedmetadata', () => { layoutSeek(); playhead(); });
   // 재생 중엔 화면 갱신마다 위치 표시(▼)를 옮겨 부드럽게(timeupdate 는 1초에 4번 정도라 뚝뚝 끊김)

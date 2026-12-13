@@ -271,6 +271,7 @@
   window.vgDecorate = ({ tile, bar, v, item, idx, layoutSeek, playhead, ab }) => {
     const row = document.createElement('div'); row.className = 'editrow';
     row.innerHTML = `<button class="ic e-play" title="재생 / 멈춤 (스페이스바는 전체)">⏸ 멈춤</button>
+      <span class="fx e-rate" title="재생 속도(소리 높낮이는 그대로)"><button class="ic" data-r="1">1배</button><button class="ic" data-r="1.5">1.5배</button><button class="ic" data-r="2">2배</button></span>
       <span class="fx">A <button class="ic fn" data-k="a" data-d="-1" title="지울 첫 프레임을 한 프레임 앞으로">◀1프레임</button><button class="ic fn" data-k="a" data-d="1" title="한 프레임 뒤로">1프레임▶</button></span>
       <span class="fx">B <button class="ic fn" data-k="b" data-d="-1" title="남길 첫 프레임을 한 프레임 앞으로">◀1프레임</button><button class="ic fn" data-k="b" data-d="1" title="한 프레임 뒤로">1프레임▶</button></span>
       <span class="fl">불러오는 중…</span><span class="grow"></span>
@@ -318,6 +319,13 @@
     const pb = row.querySelector('.e-play');
     const syncPlay = () => { pb.textContent = v.paused ? '▶ 재생' : '⏸ 멈춤'; pb.classList.toggle('on', v.paused); };
     pb.onclick = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
+    // 재생 속도 — 고른 값을 기억해 다음 영상·다음 실행에도 그대로
+    const RATE = 'vg:rate', rateBtns = row.querySelectorAll('.e-rate button');
+    const setRate = (r) => { v.playbackRate = r; v.defaultPlaybackRate = r; rateBtns.forEach((b) => b.classList.toggle('on', +b.dataset.r === r)); try { localStorage.setItem(RATE, String(r)); } catch {} };
+    rateBtns.forEach((b) => b.onclick = () => setRate(+b.dataset.r));
+    let r0 = 1; try { r0 = +localStorage.getItem(RATE) || 1; } catch {}
+    setRate([1, 1.5, 2].includes(r0) ? r0 : 1);
+    v.addEventListener('loadedmetadata', () => { v.playbackRate = v.defaultPlaybackRate; });
     v.addEventListener('play', syncPlay); v.addEventListener('pause', syncPlay); syncPlay();
     row.querySelector('.e-park').onclick = () => {
       if (layout !== 'edit') { setHint('배열을 「편집 1+4」로 바꾸면 대기 칸을 쓸 수 있어요'); return; }

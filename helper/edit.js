@@ -61,6 +61,7 @@
   body.vg-mac .hint{width:auto;order:0;flex:1 1 120px;min-width:0;margin-left:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   body.vg-mac #swVer{flex:0 0 auto}
   body.vg-mac .topbar .btn:last-child{margin-left:0}
+  body.vg-mac #btnFolder{display:none}   /* 맥 편집에선 💽 맥 파일로 연다 — 📂 폴더 열기는 안 씀 */
   `;
   document.head.appendChild(css);
 

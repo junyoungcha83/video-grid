@@ -156,11 +156,60 @@ def join(path, other, at_frame, out, progress=None):
         raise RuntimeError(f'검사 실패: 프레임 수가 맞지 않아요({got}) — 원본은 그대로 두었어요')
     return {'frames': got, 'base': n, 'otherFrames': m, 'refit': not same_fps}
 
+def concat(paths, out, progress=None):
+    """여러 영상을 순서대로 이어 붙여 새 파일 하나로. 형식(크기·프레임률·소리)은 첫 영상에 맞춘다. 원본은 건드리지 않는다."""
+    if len(paths) < 2: raise ValueError('합칠 영상이 2개 이상이어야 해요')
+    ps = [probe(x) for x in paths]; p = ps[0]; v = p['v']
+    W, H = v['width'], v['height']; fps = _fps(v)
+    if _rot90(v): W, H = H, W
+    fmt = 'yuv420p10le' if '10' in (v.get('pix_fmt') or '') else 'yuv420p'
+    ns = [len(frames(x)) for x in paths]
+    norm = f'scale={W}:{H}:force_original_aspect_ratio=decrease,pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps:.6f}'
+    f, lab = [], ''
+    a0 = p['a']
+    if a0: sr = a0.get('sample_rate', '48000'); lay = a0.get('channel_layout') or ('stereo' if int(a0.get('channels', 2)) >= 2 else 'mono')
+    for i, q in enumerate(ps):
+        f.append(f'[{i}:v]' + ('' if i == 0 else norm + ',') + f'format={fmt},setpts=PTS-STARTPTS[v{i}]')
+        if a0:
+            if q['a']: f.append(f'[{i}:a]aresample={sr},aformat=channel_layouts={lay},asetpts=PTS-STARTPTS[a{i}]')
+            else: f.append(f'anullsrc=r={sr}:cl={lay},atrim=duration={float(q["format"]["duration"]):.6f}[a{i}]')
+        lab += f'[v{i}]' + (f'[a{i}]' if a0 else '')
+    f.append(lab + f'concat=n={len(ps)}:v=1:a={1 if a0 else 0}[v]' + ('[a]' if a0 else ''))
+    total = sum(float(q['format'].get('duration') or 0) for q in ps)
+    ins = [y for x in paths for y in ('-i', x)]
+    encode(ins, ';'.join(f), p, out, total, progress)
+    got = count_frames(out)
+    same = all(abs(_fps(q['v']) - fps) < 0.05 for q in ps)
+    want = sum(ns)
+    if (same and abs(got - want) > len(ps)) or got < ns[0]:
+        raise RuntimeError(f'검사 실패: 프레임 {want}개가 되어야 하는데 {got}개예요 — 만든 파일은 지웠어요')
+    return {'frames': got, 'parts': ns, 'refit': not same}
+
+def merged_name(first):
+    d, b = os.path.split(first); stem, ext = os.path.splitext(b)
+    ext = ext if ext.lower() in ('.mp4', '.mov', '.m4v') else '.mp4'
+    base = os.path.join(d, f'{stem}_합본_{time.strftime("%Y%m%d-%H%M")}')
+    out, k = base + ext, 2
+    while os.path.exists(out): out = f'{base}-{k}{ext}'; k += 1
+    return out
+
 def trash(path):
-    """맥 휴지통으로 보낸다(Finder) — 휴지통에서 '되돌려 놓기'로 원래 자리에 복구할 수 있다."""
+    """맥 휴지통으로 보낸다 — 휴지통에서 '되돌려 놓기'로 원래 자리에 복구할 수 있다.
+    맥 기본 명령 /usr/bin/trash 를 먼저 쓰고(Finder 가 바쁠 때 멈추지 않음), 없거나 실패하면 Finder 에 부탁한다."""
+    errs = []
+    if os.path.exists('/usr/bin/trash'):
+        try:
+            r = subprocess.run(['/usr/bin/trash', path], capture_output=True, text=True, timeout=60)
+            if r.returncode == 0 and not os.path.exists(path): return
+            errs.append((r.stderr or r.stdout or '').strip()[-200:])
+        except subprocess.TimeoutExpired: errs.append('trash 시간 초과')
     esc = path.replace('\\', '\\\\').replace('"', '\\"')
-    r = run(['osascript', '-e', f'tell application "Finder" to delete (POSIX file "{esc}" as alias)'])
-    if r.returncode: raise RuntimeError('휴지통으로 못 보냈어요: ' + r.stderr[-200:])
+    try:
+        r = subprocess.run(['osascript', '-e', f'with timeout of 300 seconds\ntell application "Finder" to delete (POSIX file "{esc}" as alias)\nend timeout'], capture_output=True, text=True, timeout=320)
+        if r.returncode == 0 and not os.path.exists(path): return
+        errs.append(r.stderr[-200:])
+    except subprocess.TimeoutExpired: errs.append('Finder 시간 초과')
+    raise RuntimeError('휴지통으로 못 보냈어요: ' + ' / '.join(e for e in errs if e))
 
 def replace_with(path, tmp):
     """원본을 휴지통으로 보내고 tmp 를 원래 이름으로. 원본 날짜(수정 시각)는 그대로 둔다."""

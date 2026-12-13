@@ -7,4 +7,4 @@ if ! curl -fs -m 2 "${URL}api/hello" >/dev/null; then
   nohup "$PY" "$DIR/helper/vg_helper.py" >>"$HOME/Library/Logs/vg-helper.log" 2>&1 &
   for i in $(seq 1 50); do curl -fs -m 1 "${URL}api/hello" >/dev/null && break; sleep 0.2; done
 fi
-open -na "Google Chrome" --args --app="$URL" --new-window
+open -na "Google Chrome" --args --app="$URL" --new-window --start-maximized

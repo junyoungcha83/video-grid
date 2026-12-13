@@ -4,7 +4,7 @@
 const VIDEO_EXT = /\.(mp4|m4v|webm|mov|ogg|ogv|mkv|avi)$/i;
 const IMG_EXT = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif)$/i;
 const isImgName = (n) => IMG_EXT.test(n || '');
-const LAYOUT_CELLS = { '1x1': 1, '1x2': 2, '2x2': 4, '3x2': 6, '3x3': 9 };
+const LAYOUT_CELLS = { '1x1': 1, '1x2': 2, '2x2': 4, '3x2': 6, '3x3': 9, 'edit': 5 };   // edit = 맥 편집용(큰 화면 1 + 대기 4)
 // File System Access API 의 accept 는 와일드카드('video/*') 불가 → 구체 MIME 사용.
 const PICKER_TYPES = [{
   description: '동영상',
@@ -244,9 +244,12 @@ function makeTile(item, idx) {
   const tile = document.createElement('div');
   tile.className = 'tile' + (item ? '' : ' empty');
   tile.dataset.idx = idx;
+  const waiting = layout === 'edit' && idx > 0;                 // 편집 배열의 오른쪽 작은 대기 칸
+  if (waiting) tile.classList.add('wait');
   if (!item) {
     tile.innerHTML = `<button class="add" title="이 칸에 동영상·사진 추가">＋</button>`;
-    tile.querySelector('.add').onclick = () => { addFileToCell(idx); };
+    tile.querySelector('.add').onclick = () => { window.vgAddToCell ? window.vgAddToCell(idx) : addFileToCell(idx); };
+    if (window.vgTile) window.vgTile({ tile, item, idx, waiting });   // 맥 편집: 끌어다 놓기
     return tile;
   }
   // ── 사진 타일 ──
@@ -292,7 +295,7 @@ function makeTile(item, idx) {
       const start = (opt.resume && typeof opt.pos === 'number') ? opt.pos
                   : (typeof opt.startSec === 'number') ? opt.startSec : 0;
       if (start > 0 && start < v.duration) { try { v.currentTime = start; } catch {} }
-      v.play().catch(() => {});
+      if (!waiting) v.play().catch(() => {});                   // 대기 칸은 멈춘 화면으로
     }, { once: true });
   });
   const dur = () => (isFinite(v.duration) ? v.duration : 0);
@@ -404,12 +407,16 @@ function makeTile(item, idx) {
   tile.appendChild(vmsg);
   tile.appendChild(bar);
   layoutSeek();
-  attachZoom(tile, v, item);                                    // 두 손가락으로 이 칸만 확대·이동
-  tile.addEventListener('click', () => { if (!tile._noClick) toggleAudio(idx); });  // 클릭=소리 토글(확대·이동 중엔 무시)
+  if (!waiting) attachZoom(tile, v, item);                      // 두 손가락으로 이 칸만 확대·이동(작은 대기 칸은 빼고)
+  tile.addEventListener('click', () => { if (tile._noClick) return; if (waiting) swapMain(idx); else toggleAudio(idx); });  // 클릭=소리 토글 · 대기 칸은 큰 화면과 맞바꾸기
   tile.addEventListener('dblclick', () => v.requestFullscreen?.());
-  if (window.vgDecorate && item.path) window.vgDecorate({ tile, bar, v, item, idx, layoutSeek, playhead, ab });   // 맥 편집(✂️·➕)
+  if (window.vgDecorate && item.path && !waiting) window.vgDecorate({ tile, bar, v, item, idx, layoutSeek, playhead, ab });   // 맥 편집(✂️·➕)
+  if (window.vgTile) window.vgTile({ tile, item, idx, waiting });
   return tile;
 }
+
+// 편집 배열: 대기 칸을 누르면 큰 화면 영상과 자리를 맞바꾼다
+function swapMain(idx) { [cells[0], cells[idx]] = [cells[idx], cells[0]]; saveSession(); render(); }
 
 // 소리 토글 — 이미 켜진 칸을 다시 누르면 끔(전체 음소거). 아니면 그 칸만 켜고 나머지 음소거(solo).
 function toggleAudio(idx) {
@@ -835,7 +842,7 @@ async function bootRestore() {
   setHint(filled.length ? `슬롯 ${filled.join('/')} 저장됨 — 눌러서 불러오기` : '폴더/파일을 불러온 뒤 A·B·C에 저장하세요');
   // 맥 편집 도우미 주소(127.0.0.1:8003)로 열렸으면 편집 기능(✂️ 구간 삭제·➕ 덧붙이기)을 붙인다
   if (location.port === '8003') {
-    try { const r = await fetch('/api/hello'); if (r.ok) await new Promise((res) => { const sc = document.createElement('script'); sc.src = 'helper/edit.js?v=2'; sc.onload = sc.onerror = res; document.head.appendChild(sc); }); } catch {}
+    try { const r = await fetch('/api/hello'); if (r.ok) await new Promise((res) => { const sc = document.createElement('script'); sc.src = 'helper/edit.js?v=4'; sc.onload = sc.onerror = res; document.head.appendChild(sc); }); } catch {}
   }
   await bootRestore();
 })();

@@ -72,6 +72,16 @@ class H(SimpleHTTPRequestHandler):
         try: body = json.loads(self.rfile.read(n) or b'{}')
         except Exception: return self._json({'error': 'bad_json'}, 400)
         if not isinstance(body, dict): return self._json({'error': 'bad_json'}, 400)
+        if u.path == '/api/concat':
+            ps = body.get('paths') or []
+            if not isinstance(ps, list) or not (2 <= len(ps) <= 8): return self._json({'error': '합칠 영상은 2~8개'}, 400)
+            for x in ps:
+                if not isinstance(x, str) or not allowed(x) or not os.path.isfile(x): return self._json({'error': '파일이 없어요: ' + str(x)}, 404)
+                if not VIDEO_RE.search(x): return self._json({'error': 'MP4·MOV 만 합칠 수 있어요'}, 400)
+            jid = uuid.uuid4().hex[:10]
+            JOBS[jid] = {'id': jid, 'state': 'queued', 'progress': 0, 'msg': '기다리는 중'}
+            threading.Thread(target=self._run_concat, args=(jid, ps), daemon=True).start()
+            return self._json({'id': jid})
         if u.path in ('/api/cut', '/api/join'):
             p = body.get('path', '')
             if not allowed(p) or not os.path.isfile(p): return self._json({'error': '파일이 없어요'}, 404)
@@ -97,6 +107,23 @@ class H(SimpleHTTPRequestHandler):
                 j.update(msg='검사 통과 — 원본을 휴지통으로 보내고 바꿔 끼우는 중', progress=0.995)
                 E.replace_with(p, tmp)
                 j.update(state='done', progress=1, msg='완료', result=r, size=os.path.getsize(p), mtime=os.path.getmtime(p))
+            except Exception as e:
+                try:
+                    if os.path.exists(tmp): os.remove(tmp)
+                except Exception: pass
+                j.update(state='error', msg=str(e)); traceback.print_exc()
+
+    @staticmethod
+    def _run_concat(jid, ps):
+        j = JOBS[jid]; out = E.merged_name(ps[0]); tmp = E.tmp_for(out)
+        def prog(x): j['progress'] = round(x, 3)
+        with LOCK:
+            try:
+                j.update(state='running', msg=f'{len(ps)}개 합치는 중 (맥 하드웨어 인코더)')
+                r = E.concat(ps, tmp, prog)
+                os.replace(tmp, out)                     # 새 파일 — 원본들은 그대로
+                st = os.stat(out)
+                j.update(state='done', progress=1, msg='완료', result=r, out={'path': out, 'name': os.path.basename(out), 'size': st.st_size, 'mtime': int(st.st_mtime * 1000)})
             except Exception as e:
                 try:
                     if os.path.exists(tmp): os.remove(tmp)

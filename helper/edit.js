@@ -42,6 +42,25 @@
   .vg-prog{position:absolute;inset:0;background:rgba(0,0,0,.72);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;color:#fff;z-index:50;font-weight:700;text-align:center;padding:10px}
   .vg-prog .bar{width:70%;height:8px;background:#334155;border-radius:4px;overflow:hidden}
   .vg-prog .bar i{display:block;height:100%;background:#22c55e;width:0}
+  #grid{position:relative}
+  .tile.vg-drop{outline:3px dashed #fde047;outline-offset:-3px}
+  .tile.vg-dragging{opacity:.45}
+  .editrow .e-park{cursor:grab}
+  .vg-ord{padding:4px 18px 10px;line-height:1.9;font-size:13px}
+  .vg-wl{display:flex;flex-direction:column;gap:6px;padding:4px 14px 10px}
+  .vg-wl .w{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;border:1px solid #334155;border-radius:10px}
+  .vg-wl .w b{flex:1 1 100%;font-size:13px;word-break:break-all}
+  /* 상단 메뉴를 한 줄로(좁으면 두 줄) */
+  body.vg-mac .topbar{flex-wrap:wrap;gap:4px 5px;padding:4px 8px;padding-top:max(4px,env(safe-area-inset-top))}
+  body.vg-mac .brand{width:auto;font-size:12px;margin-right:0}
+  body.vg-mac .btn{padding:4px 8px;font-size:12px;border-radius:7px}
+  body.vg-mac .seg button{padding:4px 7px;font-size:11.5px}
+  body.vg-mac .slot{width:30px;height:26px;font-size:12px}
+  body.vg-mac .lbl{font-size:11px}
+  body.vg-mac .sep{height:18px;margin:0 2px}
+  body.vg-mac .hint{width:auto;order:0;flex:1 1 120px;min-width:0;margin-left:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  body.vg-mac #swVer{flex:0 0 auto}
+  body.vg-mac .topbar .btn:last-child{margin-left:0}
   `;
   document.head.appendChild(css);
 
@@ -95,12 +114,115 @@
     });
   }
 
+  document.body.classList.add('vg-mac');
+  // 배열에 '편집(1+4)' — 왼쪽 큰 화면 1개 + 오른쪽 대기 칸 4개
+  const seg = document.getElementById('layoutSeg');
+  const eb = document.createElement('button'); eb.dataset.layout = 'edit'; eb.textContent = '편집 1+4'; eb.title = '왼쪽 큰 화면에서 편집, 오른쪽 작은 칸 4개는 대기';
+  seg.prepend(eb); setLayoutUI();
+  const addPath = (f) => { const it = videos.find((x) => x.path === f.path) || pathItem(f); if (!videos.includes(it)) videos.push(it); return it; };
+  const pad5 = (arr) => Array.from({ length: 5 }, (_, i) => arr[i] || null);
+
+  // 편집 배열의 빈 칸 ＋ = 그 칸에 영상 열기(큰 화면이면 편집용, 대기 칸이면 대기)
+  window.vgAddToCell = async (idx) => {
+    const f = await browse('pick'); if (!f) return;
+    const it = addPath(f); currentSource = 'path';
+    const was = cells.indexOf(it); if (was >= 0 && was !== idx) cells[was] = null;
+    cells[idx] = it;
+    setHint(layout === 'edit' ? (idx === 0 ? `${it.name} — 편집 화면에 열었어요` : `${it.name} — 대기 ${idx}에 넣었어요`) : `${it.name} 추가`);
+    saveSession(); render();
+  };
+
+  // ── 편집 배열: 끌어다 놓기 ── 큰 화면 → 대기 칸(편집 화면은 비워짐), 대기 칸끼리 순서 바꾸기, 대기 → 큰 화면(맞바꾸기)
+  function insertWait(w, i, it) {          // w = 대기 4칸 배열. i 자리에 넣고, 차 있으면 가까운 빈칸 쪽으로 밀어낸다
+    if (!w[i]) { w[i] = it; return true; }
+    let j = w.indexOf(null, i); if (j >= 0) { w.splice(j, 1); w.splice(i, 0, it); return true; }
+    j = w.lastIndexOf(null, i); if (j >= 0) { w.splice(j, 1); w.splice(i, 0, it); return true; }
+    return false;
+  }
+  function moveCell(from, to) {
+    if (layout !== 'edit' || from === to || !cells[from]) return;
+    const it = cells[from], w = cells.slice(1, 5);
+    while (w.length < 4) w.push(null);
+    if (to === 0) { [cells[0], cells[from]] = [cells[from], cells[0]]; saveSession(); render(); return; }
+    if (from === 0) {
+      if (insertWait(w, to - 1, it)) { cells = [null, ...w]; setHint(`${it.name} → 대기 ${cells.indexOf(it)} · 편집 화면이 비었어요(＋로 다음 영상 열기)`); }
+      else { const out = w[to - 1]; w[to - 1] = it; cells = [out, ...w]; setHint(`대기 칸이 가득 차서 ${out.name} 와(과) 자리를 바꿨어요`); }
+    } else { w[from - 1] = null; insertWait(w, to - 1, it); cells = [cells[0], ...w]; }
+    saveSession(); render();
+  }
+  window.vgMoveCell = moveCell;
+  let dragFrom = -1, downInBar = false;
+  window.vgTile = ({ tile, item, idx, waiting }) => {
+    if (layout !== 'edit') return;
+    if (item) {
+      tile.draggable = true;
+      tile.addEventListener('pointerdown', (e) => { downInBar = !!e.target.closest('.tilebar') && !e.target.closest('.e-park'); }, true);
+      tile.addEventListener('dragstart', (e) => {
+        if (downInBar) { e.preventDefault(); return; }          // 타임라인·버튼을 끄는 중이면 칸 끌기 아님
+        dragFrom = idx; tile.classList.add('vg-dragging');
+        e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'vg:' + idx);
+      });
+      tile.addEventListener('dragend', () => { dragFrom = -1; tile.classList.remove('vg-dragging'); document.querySelectorAll('.vg-drop').forEach((x) => x.classList.remove('vg-drop')); });
+    }
+    tile.addEventListener('dragover', (e) => { if (dragFrom < 0 || dragFrom === idx) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; tile.classList.add('vg-drop'); });
+    tile.addEventListener('dragleave', () => tile.classList.remove('vg-drop'));
+    tile.addEventListener('drop', (e) => { e.preventDefault(); tile.classList.remove('vg-drop'); const f = dragFrom; dragFrom = -1; if (f >= 0) moveCell(f, idx); });
+  };
+
+  // ── 🔗 대기 합치기: 대기 1→4 순서대로 이어 붙여 새 파일 하나로(원본들은 그대로) ──
+  const mergeBtn = document.createElement('button'); mergeBtn.className = 'btn'; mergeBtn.id = 'btnMerge';
+  mergeBtn.title = '오른쪽 대기 칸의 영상들을 위에서 아래 순서(1→4)로 이어 붙여 새 파일로 저장';
+  document.getElementById('btnHideCtl').after(mergeBtn);
+  const syncMerge = () => {
+    const w = layout === 'edit' ? cells.slice(1).filter((c) => c && c.path) : [];
+    mergeBtn.hidden = layout !== 'edit'; mergeBtn.disabled = w.length < 2;
+    mergeBtn.textContent = w.length >= 2 ? `🔗 대기 합치기 (${w.length}개)` : '🔗 대기 합치기';
+    mergeBtn.classList.toggle('on', w.length >= 4);
+  };
+  new MutationObserver(syncMerge).observe(document.getElementById('grid'), { childList: true });
+  syncMerge();
+  mergeBtn.onclick = async () => {
+    const w = cells.slice(1).filter((c) => c && c.path); if (w.length < 2) return;
+    const ok = await ask('🔗 대기 합치기',
+      `대기 칸의 영상 <b>${w.length}개</b>를 이 순서대로 이어 붙여 <b>새 파일 하나</b>로 만듭니다.</div>
+      <div class="vg-ord">${w.map((x, i) => `${i + 1}. ${escapeHtml(x.name)}`).join('<br>')}</div><div class="vg-msg">
+      크기·프레임 수·소리 형식은 1번 영상에 맞춥니다. 새 파일은 1번 영상과 같은 폴더에 <b>「1번이름_합본_날짜」</b>로 저장되고,
+      <b>원래 영상들은 그대로</b> 남아요.`, '합치기', false);
+    if (!ok) return;
+    try {
+      const j = await runJobOn(document.getElementById('grid'), 'concat', { paths: w.map((x) => x.path) }, `🔗 ${w.length}개 합치는 중`);
+      const it = addPath(j.out); currentSource = 'path';
+      cells = pad5([it]); saveSession(); render();
+      setHint(`🔗 ${w.length}개를 합쳐 ${j.out.name} 을(를) 만들었어요(${j.result.frames}프레임) — 원래 영상들은 그대로`);
+    } catch (e) { await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원래 영상들은 그대로 있어요.', '확인'); }
+  };
+
+  // 진행 표시 + 작업 기다리기(host 위에 덮개)
+  async function runJobOn(host, kind, body, label) {
+    const pg = document.createElement('div'); pg.className = 'vg-prog';
+    pg.innerHTML = `<div>${label}</div><div class="bar"><i></i></div><div class="pm">시작…</div>`;
+    host.appendChild(pg); host.querySelectorAll('video').forEach((x) => x.pause());
+    try {
+      const { id } = await api('/api/' + kind, body);
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 700));
+        const j = await api('/api/job?id=' + id);
+        pg.querySelector('i').style.width = Math.round((j.progress || 0) * 100) + '%';
+        pg.querySelector('.pm').textContent = j.msg + (j.state === 'running' ? ` · ${Math.round((j.progress || 0) * 100)}%` : '');
+        if (j.state === 'error') throw new Error(j.msg);
+        if (j.state === 'done') return j;
+      }
+    } finally { pg.remove(); }
+  }
+
   // 상단바에 💽 버튼
   const btn = document.createElement('button'); btn.className = 'btn'; btn.textContent = '💽 맥 파일'; btn.title = '맥·외장하드의 영상을 열기 — 편집(✂️ 구간 삭제·➕ 덧붙이기) 가능';
   document.getElementById('btnFolder').before(btn);
   btn.onclick = async () => {
     const picked = await browse('open'); if (!picked || !picked.length) return;
     currentSource = 'path'; try { setActiveSlot(null); } catch {}
+    // 맥 파일은 편집 배열로 연다(첫 영상 = 큰 화면, 나머지 = 대기)
+    const s0 = loadSessionRaw(); s0.layout = 'edit'; s0.cellKeys = []; localStorage.setItem('vg:session', JSON.stringify(s0));
     restoreFromSettingsThenLoad(picked.map(pathItem).sort((a, b) => a.name.localeCompare(b.name, 'ko')));
     setHint(`맥 파일 ${picked.length}개 — 칸 아래 ✂️ 줄에서 편집할 수 있어요`);
   };
@@ -138,6 +260,7 @@
       <button class="ic e-add" title="지금 A~B 를 지울 구간 목록에 담기">✂️ 담기</button>
       <button class="ic e-run" title="담은 구간(없으면 지금 A~B)을 지우고 원본을 바꿔 끼우기">✂️ 지우기</button>
       <button class="ic e-join" title="다른 영상을 덧붙이기">➕ 덧붙이기</button>
+      <button class="ic e-park" title="편집을 마친 영상을 오른쪽 대기 칸으로 보내기(눌러도 되고, 칸 자체를 대기 칸으로 끌어다 놓아도 됨)">⤵ 대기로</button>
       <span class="chips"></span>`;
     bar.insertBefore(row, bar.querySelector('.btnrow'));
     row.addEventListener('click', (e) => e.stopPropagation());
@@ -147,7 +270,11 @@
     frameInfo(item).then((d) => { inf = d; item._rt = relTimes(d); show(); layoutSeek(); })
       .catch((e) => { fl.textContent = '⚠️ ' + e.message; });
 
-    const cur = () => { const { A, B } = ab(); const rt = item._rt; return { fa: nearestIdx(rt, A), fb: B >= (v.duration || 0) - 1e-3 ? rt.length : nearestIdx(rt, B) }; };
+    // A 없으면 처음, B 없거나 영상 끝이면 끝까지(영상 길이를 아직 못 읽었을 때 '전체'로 잘못 잡지 않게 저장값으로 판단)
+    const cur = () => { const o = getOpt(item.key), rt = item._rt, d = v.duration;
+      const fa = typeof o.loopA === 'number' ? nearestIdx(rt, o.loopA) : 0;
+      const fb = typeof o.loopB !== 'number' || (isFinite(d) && d > 0 && o.loopB >= d - 1e-3) ? rt.length : nearestIdx(rt, o.loopB);
+      return { fa, fb }; };
     function show() {
       if (!item._rt) return;
       const { fa, fb } = cur(), rt = item._rt, end = (i) => (i < rt.length ? rt[i] : rt[rt.length - 1] + (rt[1] - rt[0] || 1 / 30));
@@ -157,6 +284,7 @@
       row.querySelector('.e-run').textContent = pend.length ? `✂️ 지우기(${pend.length}구간)` : '✂️ 지우기';
     }
     v.addEventListener('timeupdate', () => { if (item._rt && !v.paused) return; show(); });
+    v.addEventListener('loadedmetadata', () => show());
     // 한 프레임씩 — 옮긴 프레임을 화면에 띄워 바로 확인(A=지울 첫 프레임, B=다시 시작할 첫 프레임)
     row.querySelectorAll('.fn').forEach((b) => b.onclick = () => {
       if (!item._rt) return;
@@ -166,30 +294,20 @@
       else { const i = Math.max(fa + 1, Math.min(fb + step, rt.length)); o.loopB = i < rt.length ? rt[i] : v.duration; setOpt(item.key, o); v.currentTime = (i < rt.length ? rt[i] : rt[rt.length - 1]) + 0.001; }
       o.loopOn = false; setOpt(item.key, o); layoutSeek(); playhead(); show();
     });
+    row.querySelector('.e-park').onclick = () => {
+      if (layout !== 'edit') { setHint('배열을 「편집 1+4」로 바꾸면 대기 칸을 쓸 수 있어요'); return; }
+      const i = cells.slice(1, 5).findIndex((c) => !c);
+      if (i < 0) { setHint('대기 칸 4개가 다 찼어요 — 🔗 대기 합치기를 하거나 하나를 비워 주세요'); return; }
+      moveCell(0, i + 1);
+    };
     row.querySelector('.e-add').onclick = () => { if (!item._rt) return; const { fa, fb } = cur(); if (fb > fa) { pend.push([fa, fb]); show(); } };
 
-    // 진행 표시 + 작업 기다리기
-    async function runJob(kind, body, label) {
-      const pg = document.createElement('div'); pg.className = 'vg-prog';
-      pg.innerHTML = `<div>${label}</div><div class="bar"><i></i></div><div class="pm">시작…</div>`;
-      tile.appendChild(pg); v.pause();
-      try {
-        const { id } = await api('/api/' + kind, body);
-        for (;;) {
-          await new Promise((r) => setTimeout(r, 700));
-          const j = await api('/api/job?id=' + id);
-          pg.querySelector('i').style.width = Math.round((j.progress || 0) * 100) + '%';
-          pg.querySelector('.pm').textContent = j.msg + (j.state === 'running' ? ` · ${Math.round((j.progress || 0) * 100)}%` : '');
-          if (j.state === 'error') throw new Error(j.msg);
-          if (j.state === 'done') return j;
-        }
-      } finally { pg.remove(); }
-    }
-    function refresh(j) {
-      const oldKey = item.key;
-      item.size = j.size; item.mtime = Math.round(j.mtime * 1000); item.key = `${item.name}::${item.size}`;
-      item.url = `/media?path=${enc(item.path)}&t=${item.mtime}`; item._info = null; item._rt = null; item._cuts = [];
-      const o = getOpt(oldKey); delete o.loopA; delete o.loopB; o.loopOn = false; delete o.pos; setOpt(item.key, o);
+    const runJob = (kind, body, label) => runJobOn(tile, kind, body, label);
+    function refresh(j, it = item) {
+      const oldKey = it.key;
+      it.size = j.size; it.mtime = Math.round(j.mtime * 1000); it.key = `${it.name}::${it.size}`;
+      it.url = `/media?path=${enc(it.path)}&t=${it.mtime}`; it._info = null; it._rt = null; it._cuts = [];
+      const o = getOpt(oldKey); delete o.loopA; delete o.loopB; o.loopOn = false; delete o.pos; setOpt(it.key, o);
       saveSession(); render();
     }
 
@@ -212,6 +330,29 @@
 
     row.querySelector('.e-join').onclick = async () => {
       if (!item._rt) return;
+      // 편집 배열: 대기 중인 영상(앞서 고친 a 파일)에 지금 큰 화면 영상을 이어 붙이기
+      const waits = layout === 'edit' ? cells.slice(1).filter((c) => c && c.path && c !== item) : [];
+      if (waits.length) {
+        const ovw = modal(`<div class="vg-head">➕ 덧붙이기</div>
+          <div class="vg-msg">지금 큰 화면의 <b>${escapeHtml(item.name)}</b> 을(를) 대기 중인 영상에 붙여 한 파일로 만듭니다.<br>
+          합친 결과는 <b>대기 영상 이름</b>으로 저장되고(그 원본은 맥 휴지통으로), ${escapeHtml(item.name)} 파일은 그대로 남아요.</div>
+          <div class="vg-wl">${waits.map((w, i) => `<div class="w"><b>⏸ ${escapeHtml(w.name)}</b>
+            <button class="vg-btn pri" data-w="${i}" data-at="-1">이 영상 뒤에 붙이기</button>
+            <button class="vg-btn" data-w="${i}" data-at="0">이 영상 앞에 붙이기</button></div>`).join('')}</div>
+          <div class="vg-foot"><button class="vg-btn" data-w="x">취소</button><button class="vg-btn" data-w="other">📁 다른 파일을 이 영상에 붙이기…</button></div>`);
+        const pick = await new Promise((r) => ovw.querySelectorAll('[data-w]').forEach((b) => b.onclick = () => { ovw.remove(); r(b); }));
+        if (pick.dataset.w === 'x') return;
+        if (pick.dataset.w !== 'other') {
+          const w = waits[+pick.dataset.w], at = +pick.dataset.at;
+          try {
+            const j = await runJob('join', { path: w.path, other: item.path, at }, `➕ ${escapeHtml(w.name)} ${at === 0 ? '앞' : '뒤'}에 붙이는 중`);
+            cells = pad5([w, ...cells.filter((c) => c && c !== w && c !== item)]);   // 합친 영상이 큰 화면으로, 붙인 영상은 칸에서 뺌
+            setHint(`➕ ${w.name} ${at === 0 ? '앞' : '뒤'}에 ${item.name} 을(를) 붙였어요 — 합친 영상이 큰 화면에(원본은 휴지통)`);
+            refresh(j, w);
+          } catch (e) { await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
+          return;
+        }
+      }
       const other = await browse('pick'); if (!other) return;
       if (other.path === item.path) { await ask('⚠️', '같은 영상을 자기 자신에게 붙일 수는 없어요.', '확인'); return; }
       const rt = item._rt, here = nearestIdx(rt, v.currentTime);

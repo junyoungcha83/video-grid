@@ -126,8 +126,8 @@ class H(SimpleHTTPRequestHandler):
                 if c.get('cancel'): raise E.Cancelled('취소했어요')
                 c['replacing'] = True                    # 여기부터는 취소 불가(원본 교체 중)
                 j.update(msg='검사 통과 — 원본을 휴지통으로 보내고 바꿔 끼우는 중', progress=0.995)
-                E.replace_with(p, tmp)
-                j.update(state='done', progress=1, msg='완료', result=r, size=os.path.getsize(p), mtime=os.path.getmtime(p))
+                newp = E.replace_with(p, tmp)          # 편집본은 'R_원래이름'
+                j.update(state='done', progress=1, msg='완료', result=r, path=newp, name=os.path.basename(newp), size=os.path.getsize(newp), mtime=os.path.getmtime(newp))
             except Exception as e:
                 try:
                     if os.path.exists(tmp): os.remove(tmp)

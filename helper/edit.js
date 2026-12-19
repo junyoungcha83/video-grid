@@ -2,7 +2,7 @@
 //  · 💽 맥 파일: 외장하드·맥 폴더를 경로로 열기(큰 파일도 메모리에 올리지 않고 바로 재생)
 //  · 칸 아래 ✂️ 줄: A·B 를 '프레임' 단위로 맞추고(◀1프레임·1프레임▶), 지울 구간을 담아 한 번에 지우기
 //  · ➕ 덧붙이기: 다른 영상을 맨 뒤에 / 지금 화면 위치에 끼워 넣기
-//  · 결과는 검사를 통과해야만 원본을 휴지통으로 보내고 같은 이름으로 바꿔 끼운다
+//  · 결과는 검사를 통과해야만 원본을 휴지통으로 보내고 편집본을 「R_원래이름」으로 둔다
 (() => {
   const H = { 'Content-Type': 'application/json', 'X-VG': '1' };
   const api = async (path, body) => {
@@ -232,7 +232,7 @@
     const ok = await ask('🔗 대기 합치기',
       `대기 칸의 영상 <b>${w.length}개</b>를 이 순서대로 이어 붙여 <b>새 파일 하나</b>로 만듭니다.</div>
       <div class="vg-ord">${w.map((x, i) => `${i + 1}. ${escapeHtml(x.name)}`).join('<br>')}</div><div class="vg-msg">
-      크기·프레임 수·소리 형식은 1번 영상에 맞춥니다. 새 파일은 1번 영상과 같은 폴더에 <b>「1번이름_합본_날짜」</b>로 저장되고,
+      크기·프레임 수·소리 형식은 1번 영상에 맞춥니다. 새 파일은 1번 영상과 같은 폴더에 <b>「R_1번이름_합본_날짜」</b>로 저장되고,
       <b>원래 영상들은 그대로</b> 남아요.`, '합치기', false);
     if (!ok) return;
     try {
@@ -408,6 +408,10 @@
     const runJob = (kind, body, label) => runJobOn(tile, kind, body, label);
     function refresh(j, it = item) {
       const oldKey = it.key;
+      if (j.path && j.path !== it.path) {                 // 편집본은 'R_원래이름' 으로 저장된다 — 새 이름으로 다시 열기
+        try { localStorage.removeItem('vg:cuts:' + it.path); } catch {}
+        it.path = j.path; it.name = j.name || j.path.split('/').pop();
+      }
       it.size = j.size; it.mtime = Math.floor(j.mtime * 1000); it.key = `${it.name}::${it.size}`;   // mtime 은 /api/stat 과 같이 내림
       it.url = `/media?path=${enc(it.path)}&t=${it.mtime}`; it._info = null; it._rt = null; it._cuts = []; saveCuts(it);
       const o = getOpt(oldKey); delete o.loopA; delete o.loopB; o.loopOn = false; delete o.pos; setOpt(it.key, o);
@@ -425,10 +429,10 @@
         `<b>${escapeHtml(item.name)}</b> 에서 ${ranges.length}구간 · <b>${sec.toFixed(3)}초</b>(${ranges.reduce((n, [a, b]) => n + b - a, 0)}프레임)를 지웁니다.<br>`
         + ranges.map(([a, b]) => `· ${fmtMs(rt[a])} ~ ${fmtMs(end(b))} (프레임 #${a}~#${b - 1})`).join('<br>')
         + `<br><br>프레임 단위로 정확히 자르기 위해 영상 전체를 다시 압축합니다(원본 비트레이트의 2배, 같은 코덱).<br>`
-        + `완성본을 검사한 뒤 <b>원본은 맥 휴지통</b>으로 보내고 같은 이름으로 바꿔 끼웁니다. 휴지통에서 '되돌려 놓기'로 복구할 수 있어요.`,
+        + `완성본을 검사한 뒤 <b>원본은 맥 휴지통</b>으로 보내고 편집본은 <b>「R_원래이름」</b>으로 저장합니다. 휴지통에서 '되돌려 놓기'로 원본을 복구할 수 있어요.`,
         '지우고 바꿔 끼우기', true);
       if (!ok) return;
-      try { const j = await runJob('cut', { path: item.path, ranges }, `✂️ ${escapeHtml(item.name)} 편집 중`); setHint(`✂️ ${j.result.removedSec.toFixed(3)}초를 지웠어요 — 원본은 휴지통에`); refresh(j); }
+      try { const j = await runJob('cut', { path: item.path, ranges }, `✂️ ${escapeHtml(item.name)} 편집 중`); setHint(`✂️ ${j.result.removedSec.toFixed(3)}초를 지웠어요 → ${j.name || ''} (원본은 휴지통에)`); refresh(j); }
       catch (e) { if (e.cancelled) setHint('✋ ' + e.message); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
     };
 
@@ -448,10 +452,10 @@
         `<b>${escapeHtml(item.name)}</b> 에서 담은 <b>${keeps.length}구간 · ${ks.toFixed(3)}초</b>만 남기고, 나머지 ${dels.length}곳 · <b>${ds.toFixed(3)}초</b>(${dels.reduce((t, [a, b]) => t + b - a, 0)}프레임)를 지웁니다.<br>`
         + keeps.map(([a, b]) => `· 남김 ${fmtMs(rt[a])} ~ ${fmtMs(end(b))} (프레임 #${a}~#${b - 1})`).join('<br>')
         + `<br><br>남는 부분은 원래 순서대로 이어집니다. 영상 전체를 다시 압축하고(원본 비트레이트의 2배, 같은 코덱),<br>`
-        + `완성본을 검사한 뒤 <b>원본은 맥 휴지통</b>으로 보내고 같은 이름으로 바꿔 끼웁니다.`,
+        + `완성본을 검사한 뒤 <b>원본은 맥 휴지통</b>으로 보내고 편집본은 <b>「R_원래이름」</b>으로 저장합니다.`,
         '남기고 바꿔 끼우기', true);
       if (!ok) return;
-      try { const j = await runJob('cut', { path: item.path, ranges: dels }, `💙 ${escapeHtml(item.name)} 편집 중`); setHint(`💙 ${ks.toFixed(3)}초를 남기고 ${j.result.removedSec.toFixed(3)}초를 지웠어요 — 원본은 휴지통에`); refresh(j); }
+      try { const j = await runJob('cut', { path: item.path, ranges: dels }, `💙 ${escapeHtml(item.name)} 편집 중`); setHint(`💙 ${ks.toFixed(3)}초를 남기고 ${j.result.removedSec.toFixed(3)}초를 지웠어요 → ${j.name || ''} (원본은 휴지통에)`); refresh(j); }
       catch (e) { if (e.cancelled) setHint('✋ ' + e.message); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
     }
 
@@ -462,7 +466,7 @@
       if (waits.length) {
         const ovw = modal(`<div class="vg-head">➕ 덧붙이기</div>
           <div class="vg-msg">지금 큰 화면의 <b>${escapeHtml(item.name)}</b> 을(를) 대기 중인 영상에 붙여 한 파일로 만듭니다.<br>
-          합친 결과는 <b>대기 영상 이름</b>으로 저장되고(그 원본은 맥 휴지통으로), ${escapeHtml(item.name)} 파일은 그대로 남아요.</div>
+          합친 결과는 <b>「R_대기 영상 이름」</b>으로 저장되고(그 원본은 맥 휴지통으로), ${escapeHtml(item.name)} 파일은 그대로 남아요.</div>
           <div class="vg-wl">${waits.map((w, i) => `<div class="w"><b>⏸ ${escapeHtml(w.name)}</b>
             <button class="vg-btn pri" data-w="${i}" data-at="-1">이 영상 뒤에 붙이기</button>
             <button class="vg-btn" data-w="${i}" data-at="0">이 영상 앞에 붙이기</button></div>`).join('')}</div>
@@ -474,7 +478,7 @@
           try {
             const j = await runJob('join', { path: w.path, other: item.path, at }, `➕ ${escapeHtml(w.name)} ${at === 0 ? '앞' : '뒤'}에 붙이는 중`);
             cells = pad5([w, ...cells.filter((c) => c && c !== w && c !== item)]);   // 합친 영상이 큰 화면으로, 붙인 영상은 칸에서 뺌
-            setHint(`➕ ${w.name} ${at === 0 ? '앞' : '뒤'}에 ${item.name} 을(를) 붙였어요 — 합친 영상이 큰 화면에(원본은 휴지통)`);
+            setHint(`➕ ${w.name} ${at === 0 ? '앞' : '뒤'}에 ${item.name} 을(를) 붙였어요 → ${j.name || ''} 이 큰 화면에(원본은 휴지통)`);
             refresh(j, w);
           } catch (e) { if (e.cancelled) setHint('✋ ' + e.message); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
           return;
@@ -493,7 +497,7 @@
       if (pos === 'x') return;
       try {
         const j = await runJob('join', { path: item.path, other: other.path, at: pos === 'end' ? -1 : here }, `➕ ${escapeHtml(item.name)} 에 붙이는 중`);
-        setHint(`➕ ${other.name} 을(를) 붙였어요${j.result.refit ? ' (해상도·프레임 수를 맞춰 다시 압축)' : ''} — 원본은 휴지통에`); refresh(j);
+        setHint(`➕ ${other.name} 을(를) 붙였어요${j.result.refit ? ' (해상도·프레임 수를 맞춰 다시 압축)' : ''} → ${j.name || ''} (원본은 휴지통에)`); refresh(j);
       } catch (e) { if (e.cancelled) setHint('✋ ' + e.message); else await ask('⚠️ 실패', escapeHtml(e.message) + '<br><br>원본은 그대로 있어요.', '확인'); }
     };
   };

@@ -197,6 +197,7 @@ def concat(paths, out, progress=None):
 def merged_name(first):
     d, b = os.path.split(first); stem, ext = os.path.splitext(b)
     ext = ext if ext.lower() in ('.mp4', '.mov', '.m4v') else '.mp4'
+    if not stem.startswith('R_'): stem = 'R_' + stem          # 합본도 편집본이라 R_
     base = os.path.join(d, f'{stem}_합본_{time.strftime("%Y%m%d-%H%M")}')
     out, k = base + ext, 2
     while os.path.exists(out): out = f'{base}-{k}{ext}'; k += 1
@@ -220,12 +221,23 @@ def trash(path):
     except subprocess.TimeoutExpired: errs.append('Finder 시간 초과')
     raise RuntimeError('휴지통으로 못 보냈어요: ' + ' / '.join(e for e in errs if e))
 
+def r_name(path):
+    """편집본 이름 — 원래 이름 앞에 'R_'(이미 R_ 로 시작하면 그대로). 같은 이름의 다른 파일이 있으면 'R_이름 (2)'."""
+    d, b = os.path.split(path)
+    if b.startswith('R_'): return path
+    stem, ext = os.path.splitext('R_' + b)
+    out, k = os.path.join(d, stem + ext), 2
+    while os.path.exists(out): out = os.path.join(d, f'{stem} ({k}){ext}'); k += 1
+    return out
+
 def replace_with(path, tmp):
-    """원본을 휴지통으로 보내고 tmp 를 원래 이름으로. 원본 날짜(수정 시각)는 그대로 둔다."""
+    """원본을 휴지통으로 보내고 tmp 를 'R_원래이름' 으로 둔다(2026-12-19 사용자 요청). 원본 날짜(수정 시각)는 그대로. 돌려주는 것: 새 경로."""
     st = os.stat(path)
+    new = r_name(path)
     trash(path)
-    os.replace(tmp, path)
-    os.utime(path, (st.st_atime, st.st_mtime))
+    os.replace(tmp, new)
+    os.utime(new, (st.st_atime, st.st_mtime))
+    return new
 
 def tmp_for(path):
     d, b = os.path.split(path); stem, ext = os.path.splitext(b)
